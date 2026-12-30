@@ -10,7 +10,7 @@
 | Input | Input System package is installed; set **Active Input Handling = Both** while using the included keyboard fallback |
 | Orientation | Landscape left/right |
 
-The project has no binary art dependencies. Unity will regenerate its `Library/` directory on import; do not commit it.
+The base prototype uses primitive art. To use the repository's third-party models, materialize the binary GLB/FBX files first and run **Velocity Rush → Import Repo Models & Create Game**; see [REPO_MODEL_GAME.md](REPO_MODEL_GAME.md). Unity will regenerate its `Library/` directory on import; do not commit it.
 
 ## 2. Import and generate the runnable prototype
 
@@ -20,9 +20,11 @@ The project has no binary art dependencies. Unity will regenerate its `Library/`
 4. Select **Velocity Rush → Create Prototype Content**.
    - It creates a URP Pipeline Asset + Universal Renderer in `Assets/Settings/Rendering/` and makes it active.
    - It creates the six car assets, five track assets, ten campaign-level assets, primitive car/pickup/modular-track prefabs and generated scenes.
-   - It adds `MainMenu`, `Garage`, `LevelSelect`, `DesertCircuit`, `CityCircuit`, `CoastCircuit`, `MountainSprint`, `HarborRun`, and `EndlessRun` to Build Settings.
+   - It adds `MainMenu`, `Garage`, `LevelSelect`, `DesertCircuit`, `CityCircuit`, `CoastCircuit`, `MountainSprint`, `HarborRun`, `EndlessRun`, and `OpenWorld` to Build Settings.
    - It may ask before replacing an existing generated scene; choose **Keep Existing** once you begin hand-authoring it.
 5. Open `Assets/Scenes/MainMenu.unity`, press **Play**, and use the keyboard (`WASD`/arrows, Left Shift nitro, Space handbrake) or the touch controls in Device Simulator/a device.
+
+For the repo-model car/city importer and the new Free Drive, Mission and Open World Race menu, use the [repo-model game guide](REPO_MODEL_GAME.md). The primitive generator above remains available for the original circuit prototype.
 
 ## 3. What the generator creates
 
@@ -33,6 +35,7 @@ The project has no binary art dependencies. Unity will regenerate its `Library/`
 | `LevelSelect` | Ten Campaign buttons driven by `CampaignLevelDefinition` assets. |
 | `DesertCircuit`, `CityCircuit`, `CoastCircuit`, `MountainSprint`, `HarborRun` | Five lightweight campaign-ready circuit scenes with spawn grid, checkpoints, AI route, HUD and mobile controls. |
 | `EndlessRun` | Pooled modular segment generator with turns/hills/jumps, coins, nitro, repair power-ups and obstacles. |
+| `OpenWorld` | Single-city Free Drive / Mission / Open World Race prototype. Actual repo models require the importer in [REPO_MODEL_GAME.md](REPO_MODEL_GAME.md); missing models show a warning. |
 
 For normal play start in `MainMenu`. `RuntimeBootstrap` creates the persistent services when a race scene is opened directly for construction; it uses fallback race settings because no menu session was selected.
 

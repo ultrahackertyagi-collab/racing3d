@@ -20,6 +20,7 @@ namespace VelocityRush.Race
         [SerializeField] private TrackManager trackManager;
         [SerializeField, Min(1)] private int fallbackLaps = 3;
         [SerializeField] private float countdownSeconds = 3f;
+        [SerializeField] private bool startAutomatically = true;
 
         public WaypointCircuit Waypoints => waypoints;
         public float ElapsedSeconds { get; private set; }
@@ -29,9 +30,31 @@ namespace VelocityRush.Race
 
         private int nextCheckpoint;
         private UIManager ui;
+        private bool started;
 
         private void Start()
         {
+            if (startAutomatically) Begin();
+        }
+
+        /// <summary>
+        /// Supplies a route created at runtime (for example an open-world city) without requiring
+        /// a second race implementation. Call Begin after Configure.
+        /// </summary>
+        public void Configure(Transform start, Transform[] starts, Checkpoint[] checkpoints, WaypointCircuit route)
+        {
+            playerStart = start;
+            opponentStarts = starts ?? new Transform[0];
+            orderedCheckpoints = checkpoints ?? new Checkpoint[0];
+            waypoints = route;
+            trackManager = null;
+            startAutomatically = false;
+        }
+
+        public void Begin()
+        {
+            if (started) return;
+            started = true;
             ui = FindObjectOfType<UIManager>();
             if (trackManager != null)
             {

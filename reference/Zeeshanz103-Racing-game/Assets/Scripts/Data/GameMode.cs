@@ -6,6 +6,9 @@ namespace VelocityRush.Data
         Endless,
         Campaign,
         TimeTrial,
-        QuickRace
+        QuickRace,
+        FreeDrive,
+        Mission,
+        OpenWorldRace
     }
 }

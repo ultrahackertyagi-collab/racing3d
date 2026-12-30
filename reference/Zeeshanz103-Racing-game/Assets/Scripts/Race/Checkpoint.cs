@@ -16,6 +16,8 @@ namespace VelocityRush.Race
             gameObject.tag = "Checkpoint";
         }
 
+        public void SetCheckpointIndex(int index) => checkpointIndex = index < 0 ? 0 : index;
+
         private void OnTriggerEnter(Collider other)
         {
             CarController car = other.GetComponentInParent<CarController>();

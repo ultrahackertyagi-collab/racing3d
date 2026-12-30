@@ -10,14 +10,19 @@ namespace VelocityRush.Core
         public int CampaignLevel { get; private set; }
         public int Laps { get; private set; }
         public int OpponentCount { get; private set; }
+        public string CityId { get; private set; }
+        public int MissionId { get; private set; }
 
-        public RaceSession(GameMode mode, string trackId, int laps, int opponentCount, int campaignLevel = 0)
+        public RaceSession(GameMode mode, string trackId, int laps, int opponentCount, int campaignLevel = 0,
+            string cityId = "manhattan", int missionId = 1)
         {
             Mode = mode;
             TrackId = trackId;
             Laps = laps;
             OpponentCount = opponentCount;
             CampaignLevel = campaignLevel;
+            CityId = string.IsNullOrEmpty(cityId) ? "manhattan" : cityId;
+            MissionId = missionId < 1 ? 1 : missionId;
         }
     }
 }

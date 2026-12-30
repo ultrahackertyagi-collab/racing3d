@@ -1,61 +1,64 @@
 # 3D Models — Complete Download & Import Guide
 
-> This repo now tracks the **complete collection from all 12 supplied links**.
-> No Vinish pack is excluded just because it is not needed for the core racing
-> loop. The open-world plan is in `Docs/OPEN_WORLD.md`; the full per-model
-> checklist is in `Docs/MODEL_INVENTORY.md`.
+> The catalog covers all **12 supplied links / 195 entries**; it is a checklist,
+> not proof that every binary is present locally. PR #3 is merged into `main`,
+> but its GitHub files are LFS pointers until `git lfs pull` materializes them.
+> The VM previously reported 169 direct Vinish GLBs downloaded; verify the actual
+> files and the remaining Quaternius entries before calling the collection complete.
+> The open-world plan is in `Docs/OPEN_WORLD.md`; the full per-model checklist is
+> in `Docs/MODEL_INVENTORY.md`.
 >
 > Vinish.Dev models are **CC BY 4.0** (commercial use allowed with credit).
 > Quaternius is **CC0**. Use the free Quaternius pack; paid Source/patron kits
 > are not required.
 
-## GitHub Actions download workflow
+## Direct Oracle VM download (current route)
 
-The repository-root workflow [`.github/workflows/download-models.yml`](../../../.github/workflows/download-models.yml)
-runs the downloader on a GitHub-hosted Linux runner and uploads the resulting
-files as an Actions artifact. **Model binaries are not committed to Git.**
-
-After the workflow is merged to the default branch:
-
-1. Open **Actions → Download 3D Models → Run workflow**.
-2. Choose `all` for every supplied link (or `required` for the gameplay packs).
-3. Leave **Discover Vinish GLB URLs** enabled. This reads the published source
-   pages and also attempts the Racing Worlds and Real US Cities GLBs.
-4. Optionally enable **archives** for Sports Cars/Supercars. Individual GLB
-   fallback is still attempted if an archive fails.
-5. Run the workflow. Download `velocity-rush-models-<run id>` from the completed
-   run and extract it into `reference/Zeeshanz103-Racing-game/`; the artifact
-   contains `Assets/ThirdParty/` and `download-report.json`.
-
-The default **Require complete collection** check fails if anything is still
-missing. For a partial Vinish-only artifact, disable that check; the report
-still explicitly lists every manual or failed entry. Quaternius requires its
-official free **Standard** pack and is not silently substituted with a paid
-Source kit.
-
-## ⚠️ Network limitation — binaries are not in this repo yet
-
-The Arena sandbox cannot reach `vinish.dev`, `*.pages.dev`,
-`locations.vinish.dev` or `quaternius.com`. GitHub Actions can run on a
-networked runner, but **no model binaries have been downloaded into this
-workspace yet**. The catalog, downloader and workflow are ready.
-
-Run the downloader on your own machine or through the workflow:
+Use direct commands in the Oracle VM terminal; do **not** use a GitHub Actions
+workflow for this task. The VM already has the project at
+`/home/ubuntu/racing3d/reference/Zeeshanz103-Racing-game`:
 
 ```bash
+cd /home/ubuntu/racing3d
+sudo apt-get update
+sudo apt-get install -y git-lfs
+git lfs install
+git fetch origin
+git lfs pull
+
 cd reference/Zeeshanz103-Racing-game
+python3 scripts/download_models.py --all --discover \
+  --report model-report.json --allow-incomplete
+```
 
-# Show every model, source and destination without downloading.
+`git lfs pull` is required when Git shows 132–133-byte `.glb` files: those are
+LFS pointers, not models. The downloader report must be checked separately;
+`--allow-incomplete` permits a partial report and does not mean the collection
+is complete. Quaternius requires its official free **Standard** pack and is not
+silently substituted with a paid Source kit. The complete-pack/hairstyle issue
+is deferred for the current gameplay pass.
+
+For Unity generation and validation, continue with
+[REPO_MODEL_GAME.md](REPO_MODEL_GAME.md).
+
+## ⚠️ Network limitation — verify binary files, not pointer files
+
+The Arena sandbox cannot reach the Vinish/Quaternius model hosts or the signed
+Git LFS download host. PR #3 is merged, but this workspace still has pointer
+text rather than model binaries. Use the Oracle VM commands above; do not use
+the old Actions artifact route.
+
+```bash
+cd /home/ubuntu/racing3d/reference/Zeeshanz103-Racing-game
 python3 scripts/download_models.py --list
+python3 scripts/download_models.py --all --discover \
+  --report model-report.json --allow-incomplete
+```
 
-# Download the complete collection (this is also the default).
-python3 scripts/download_models.py --all
+Optional subset/archive commands remain available on the VM:
 
-# Optional: only the gameplay-required packs (1, 2, 3, 6 and 11).
+```bash
 python3 scripts/download_models.py --required
-
-# Optional: use the published ZIPs for Sports Cars/Supercars instead of
-# individual GLBs. Other packs still use their normal download mode.
 python3 scripts/download_models.py --all --archives
 ```
 
@@ -64,22 +67,26 @@ verified direct file URL. A failed/best-effort GLB URL is also added to that
 manual list; it is not silently treated as downloaded. Partial `.part` files
 are removed and are never counted as complete downloads.
 
-## Complete collection — verdict for each of the 12 links
+## Catalog coverage — not download verification
 
-| # | Pack | Catalog contents | Gameplay relevance | Complete collection? |
+> The checkmarks below describe what each link/catalog contains, **not** a claim
+> that the files are downloaded or Unity-valid on this machine. Use the binary
+> check in [REPO_MODEL_GAME.md](REPO_MODEL_GAME.md) and `model-report.json`.
+
+| # | Pack | Catalog contents | Gameplay relevance | Catalog scope |
 |---|---|---|---|---|
-| 1 | [Premium Modern Supercars](https://vinish.dev/free-3d-models/premium-modern-supercars) | 10 cars | Garage/player/rivals; LODs and animations included | ✅ **YES — all 10** |
-| 2 | [Sports Cars](https://vinish.dev/free-3d-models/sports-cars) | 12 cars | Best gameplay car set | ✅ **YES — all 12** |
-| 3 | [Supercars](https://vinish.dev/free-3d-models/supercars) | 9 cars | Garage/AI rivals | ✅ **YES — all 9** |
-| 4 | [Premium Supercar Roadsters](https://vinish.dev/free-3d-models/premium-supercar-roadsters) | 14 cars | Optional variety | ✅ **YES — all 14** |
-| 5 | [Premium Open Cars](https://vinish.dev/free-3d-models/premium-open-cars) | 10 cars | Optional vintage/open cars | ✅ **YES — all 10** |
-| 6 | [Racing Game Worlds](https://vinish.dev/free-3d-models/racing-game-worlds) | **8 worlds × 6 models = 48** | Full scenes plus separate pieces for maps/activities | ✅ **YES — every world and piece** |
-| 7 | [Garage & Fuel](https://vinish.dev/free-3d-models/premium-garage-and-fuel) | 10 machines | Garage/fuel-station props | ✅ **YES — all 10** |
-| 8 | [Drive Parts](https://vinish.dev/free-3d-models/premium-drive-parts) | 10 parts | Workshop/educational use; not core driving visuals | ✅ **YES — all 10** |
-| 9 | [Car Engines](https://vinish.dev/free-3d-models/premium-car-engines) | 10 engines | Workshop/educational use | ✅ **YES — all 10** |
-| 10 | [Mining Giants](https://vinish.dev/free-3d-models/premium-mining-giants) | 10 machines | Construction/mining props; not core racing | ✅ **YES — all 10** |
-| 11 | [Real US Cities](https://vinish.dev/free-3d-models/real-us-cities) | **3 districts, 26 models** | Open-world map, landmarks and traffic sets | ✅ **YES — all 3 districts and every separate model** |
-| 12 | [Quaternius Universal Base Characters](https://quaternius.com/packs/universalbasecharacters.html) | 6 base models + 20 hairstyle variants = **26 page entries** | Pedestrians/drivers; CC0 | ✅ **YES — complete free pack** |
+| 1 | [Premium Modern Supercars](https://vinish.dev/free-3d-models/premium-modern-supercars) | 10 cars | Garage/player/rivals; LODs and animations included | 📋 **CATALOGED — all 10** |
+| 2 | [Sports Cars](https://vinish.dev/free-3d-models/sports-cars) | 12 cars | Best gameplay car set | 📋 **CATALOGED — all 12** |
+| 3 | [Supercars](https://vinish.dev/free-3d-models/supercars) | 9 cars | Garage/AI rivals | 📋 **CATALOGED — all 9** |
+| 4 | [Premium Supercar Roadsters](https://vinish.dev/free-3d-models/premium-supercar-roadsters) | 14 cars | Optional variety | 📋 **CATALOGED — all 14** |
+| 5 | [Premium Open Cars](https://vinish.dev/free-3d-models/premium-open-cars) | 10 cars | Optional vintage/open cars | 📋 **CATALOGED — all 10** |
+| 6 | [Racing Game Worlds](https://vinish.dev/free-3d-models/racing-game-worlds) | **8 worlds × 6 models = 48** | Full scenes plus separate pieces for maps/activities | 📋 **CATALOGED — every world and piece** |
+| 7 | [Garage & Fuel](https://vinish.dev/free-3d-models/premium-garage-and-fuel) | 10 machines | Garage/fuel-station props | 📋 **CATALOGED — all 10** |
+| 8 | [Drive Parts](https://vinish.dev/free-3d-models/premium-drive-parts) | 10 parts | Workshop/educational use; not core driving visuals | 📋 **CATALOGED — all 10** |
+| 9 | [Car Engines](https://vinish.dev/free-3d-models/premium-car-engines) | 10 engines | Workshop/educational use | 📋 **CATALOGED — all 10** |
+| 10 | [Mining Giants](https://vinish.dev/free-3d-models/premium-mining-giants) | 10 machines | Construction/mining props; not core racing | 📋 **CATALOGED — all 10** |
+| 11 | [Real US Cities](https://vinish.dev/free-3d-models/real-us-cities) | **3 districts, 26 models** | Open-world map, landmarks and traffic sets | 📋 **CATALOGED — all 3 districts and every separate model** |
+| 12 | [Quaternius Universal Base Characters](https://quaternius.com/packs/universalbasecharacters.html) | 6 base models + 20 hairstyle variants = **26 page entries** | Pedestrians/drivers; CC0 | 📋 **CATALOGED — complete free pack** |
 
 **Catalog total: 195 entries — 169 Vinish + 26 Quaternius.** Full scenes and
 separately listed pieces are counted separately; repeated nodes inside a full

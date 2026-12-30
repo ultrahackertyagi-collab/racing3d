@@ -25,6 +25,7 @@ namespace VelocityRush.Core
         [SerializeField] private CampaignLevelDefinition[] campaignLevels;
         [SerializeField] private string defaultTrackId = "desert_circuit";
         [SerializeField] private string endlessSceneName = "EndlessRun";
+        [SerializeField] private string openWorldSceneName = "OpenWorld";
         [SerializeField, Range(30, 120)] private int mobileTargetFrameRate = 60;
 
         public IReadOnlyList<CarDefinition> Cars => carCatalog;
@@ -95,6 +96,22 @@ namespace VelocityRush.Core
             StartSession(new RaceSession(GameMode.Campaign, level.track.id, level.laps, level.aiOpponents, level.levelNumber), level.track);
         }
 
+        public void StartFreeDrive(string cityId = "manhattan")
+        {
+            StartOpenWorldSession(new RaceSession(GameMode.FreeDrive, cityId, 0, 0, 0, cityId, 1));
+        }
+
+        public void StartMission(string cityId = "manhattan", int missionId = 1)
+        {
+            StartOpenWorldSession(new RaceSession(GameMode.Mission, cityId, 0, 0, 0, cityId, missionId));
+        }
+
+        public void StartOpenWorldRace(string cityId = "manhattan", int laps = 1, int opponentCount = 3)
+        {
+            StartOpenWorldSession(new RaceSession(GameMode.OpenWorldRace, cityId, Mathf.Max(1, laps),
+                Mathf.Clamp(opponentCount, 1, 5), 0, cityId, 1));
+        }
+
         public void ShowGarage() => LoadMenuScene(SceneNames.Garage);
         public void ShowLevelSelect() => LoadMenuScene(SceneNames.LevelSelect);
         public void ReturnToMainMenu() => LoadMenuScene(SceneNames.MainMenu);
@@ -159,6 +176,9 @@ namespace VelocityRush.Core
                     if (LocalLeaderboardService.Instance != null)
                         LocalLeaderboardService.Instance.SubmitBestTime("time." + CurrentSession.TrackId, "YOU", elapsedSeconds);
                 }
+
+                if (CurrentSession.Mode == GameMode.Mission && result == RaceResult.Won)
+                    ProgressionService.Instance.AddCoins(100);
 
                 if (CurrentSession.Mode == GameMode.Campaign && result == RaceResult.Won)
                 {
@@ -233,6 +253,19 @@ namespace VelocityRush.Core
             RaceFinished = false;
             Time.timeScale = 1f;
             SceneManager.LoadScene(track.sceneName);
+        }
+
+        private void StartOpenWorldSession(RaceSession session)
+        {
+            if (string.IsNullOrEmpty(openWorldSceneName))
+            {
+                Debug.LogError("Velocity Rush could not start open world: OpenWorld scene name is empty.");
+                return;
+            }
+            CurrentSession = session;
+            RaceFinished = false;
+            Time.timeScale = 1f;
+            SceneManager.LoadScene(openWorldSceneName);
         }
 
         private void LoadMenuScene(string sceneName)

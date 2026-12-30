@@ -18,9 +18,24 @@ namespace VelocityRush.EditorTools
 
         public static void Build()
         {
-            VelocityRushProjectBootstrapper.CreatePrototypeContent();
+            // Never silently substitute a primitive prototype for the requested repo-model game.
+            if (!VelocityRushRepoModelBootstrap.HasRequiredRepoModels())
+            {
+                throw new BuildFailedException(
+                    "Required binary car GLBs and all three full-city GLBs are missing. " +
+                    "Run git lfs pull on the build machine and verify the model files before building.");
+            }
 
-            string buildPath = GetArgument("-buildPath", DefaultBuildPath);
+            // Do not regenerate an existing model-based project: the original prototype
+            // generator would replace imported car prefabs with primitive cars.
+            if (!HasEnabledScenes())
+                VelocityRushRepoModelBootstrap.ImportRepoModelsAndCreateGame();
+
+            if (!HasEnabledScenes())
+                throw new BuildFailedException("No enabled scenes were generated for the Android build.");
+
+            string buildPath = ResolveBuildPath(GetArgument("-customBuildPath",
+                GetArgument("-buildPath", DefaultBuildPath)));
             string directory = Path.GetDirectoryName(buildPath);
             if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
 
@@ -40,6 +55,22 @@ namespace VelocityRush.EditorTools
             }
 
             Debug.Log($"Android build succeeded: {Path.GetFullPath(buildPath)}");
+        }
+
+        private static string ResolveBuildPath(string path)
+        {
+            if (Path.IsPathRooted(path)) return path;
+            string projectRoot = Directory.GetParent(Application.dataPath).FullName;
+            return Path.GetFullPath(Path.Combine(projectRoot, path));
+        }
+
+        private static bool HasEnabledScenes()
+        {
+            EditorBuildSettingsScene[] configuredScenes = EditorBuildSettings.scenes;
+            if (configuredScenes == null) return false;
+            foreach (EditorBuildSettingsScene scene in configuredScenes)
+                if (scene != null && scene.enabled && !string.IsNullOrEmpty(scene.path) && File.Exists(scene.path)) return true;
+            return false;
         }
 
         private static string[] GetEnabledScenes()

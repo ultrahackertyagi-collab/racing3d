@@ -1,4 +1,10 @@
-# Open World — Plan (FINAL)
+# Open World — plan and current prototype
+
+> **Implementation status (2026-12-30):** the new importer/runtime code provides a single-city,
+> model-based Free Drive / Mission / Open World Race prototype. It does **not** yet stitch all
+> three cities, stream districts/blocks, or implement traffic AI. See
+> [REPO_MODEL_GAME.md](REPO_MODEL_GAME.md) for the direct-VM commands and required Play Mode tests.
+> The plan below remains the complete-game target, not a claim that those systems are finished.
 
 > Team direction (confirmed): **open-world car racing — complete game**:
 > free drive + traffic + missions + races, on **one very big map made of
@@ -58,9 +64,10 @@ Endless** (Endless stays as a bonus mode, unchanged).
 
 | System | Current | Open-world change |
 |---|---|---|
-| `GameMode` | Endless, Campaign, TimeTrial, QuickRace | Add `FreeRoam`, `Missions` |
+| `GameMode` | Endless, Campaign, TimeTrial, QuickRace, FreeDrive, Mission, OpenWorldRace | Add continuous-map session/streaming behavior |
 | `TrackManager` | Modular pieces / fixed circuit | Add district + block streaming |
-| `RaceManager` | Grid, checkpoints, laps | Reuse for city races (checkpoints on city roads) |
+| `OpenWorldManager` | Single-city prototype scene and basic modes | Add district loading, highways and block streaming |
+| `RaceManager` | Grid, checkpoints, laps; runtime `Configure`/`Begin` support | Author city routes and validate city races |
 | `AICarController` | Circuit waypoints | Add traffic lane-follower |
 | `MinimapCameraController` | Top-down minimap | Add big-map + district labels + mission marker |
 
