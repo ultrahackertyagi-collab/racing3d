@@ -1,0 +1,2 @@
+reference/Zeeshanz103-Racing-game/Assets/ThirdParty/Vinish/**/*.glb filter=lfs diff=lfs merge=lfs -text
+reference/Zeeshanz103-Racing-game/Assets/ThirdParty/Quaternius/Characters/** filter=lfs diff=lfs merge=lfs -text
