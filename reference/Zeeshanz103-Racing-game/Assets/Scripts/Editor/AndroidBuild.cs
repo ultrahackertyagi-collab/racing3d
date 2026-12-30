@@ -18,9 +18,20 @@ namespace VelocityRush.EditorTools
 
         public static void Build()
         {
-            VelocityRushProjectBootstrapper.CreatePrototypeContent();
+            // Do not regenerate an existing model-based project: the original prototype
+            // generator would replace imported car prefabs with primitive cars.
+            if (!HasEnabledScenes())
+            {
+                if (VelocityRushRepoModelBootstrap.HasRequiredRepoModels())
+                    VelocityRushRepoModelBootstrap.ImportRepoModelsAndCreateGame();
+                else
+                {
+                    Debug.LogWarning("No enabled scenes or complete repo-model set; generating the primitive prototype for this build.");
+                    VelocityRushProjectBootstrapper.CreatePrototypeContent();
+                }
+            }
 
-            string buildPath = GetArgument("-buildPath", DefaultBuildPath);
+            string buildPath = ResolveBuildPath(GetArgument("-buildPath", DefaultBuildPath));
             string directory = Path.GetDirectoryName(buildPath);
             if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
 
@@ -40,6 +51,22 @@ namespace VelocityRush.EditorTools
             }
 
             Debug.Log($"Android build succeeded: {Path.GetFullPath(buildPath)}");
+        }
+
+        private static string ResolveBuildPath(string path)
+        {
+            if (Path.IsPathRooted(path)) return path;
+            string projectRoot = Directory.GetParent(Application.dataPath).FullName;
+            return Path.GetFullPath(Path.Combine(projectRoot, path));
+        }
+
+        private static bool HasEnabledScenes()
+        {
+            EditorBuildSettingsScene[] configuredScenes = EditorBuildSettings.scenes;
+            if (configuredScenes == null) return false;
+            foreach (EditorBuildSettingsScene scene in configuredScenes)
+                if (scene != null && scene.enabled && !string.IsNullOrEmpty(scene.path) && File.Exists(scene.path)) return true;
+            return false;
         }
 
         private static string[] GetEnabledScenes()

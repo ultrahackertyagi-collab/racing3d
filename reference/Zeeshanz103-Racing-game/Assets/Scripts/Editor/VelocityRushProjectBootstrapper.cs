@@ -16,6 +16,7 @@ using VelocityRush.Core;
 using VelocityRush.Data;
 using VelocityRush.Endless;
 using VelocityRush.Input;
+using VelocityRush.OpenWorld;
 using VelocityRush.Polish;
 using VelocityRush.Race;
 using VelocityRush.TrackSystem;
@@ -34,7 +35,7 @@ namespace VelocityRush.EditorTools
         private const string SceneFolder = "Assets/Scenes";
         private static readonly string[] SceneNames =
         {
-            "MainMenu", "Garage", "LevelSelect", "DesertCircuit", "CityCircuit", "CoastCircuit", "MountainSprint", "HarborRun", "EndlessRun"
+            "MainMenu", "Garage", "LevelSelect", "DesertCircuit", "CityCircuit", "CoastCircuit", "MountainSprint", "HarborRun", "EndlessRun", "OpenWorld"
         };
 
         [MenuItem("Velocity Rush/Create Prototype Content", priority = 1)]
@@ -69,6 +70,7 @@ namespace VelocityRush.EditorTools
             CreateRaceScene("MountainSprint", new Color(.22f, .31f, .20f), roadMaterial, groundMaterial);
             CreateRaceScene("HarborRun", new Color(.10f, .18f, .29f), roadMaterial, groundMaterial);
             CreateEndlessScene(modularPieces, coinPrefab, nitroPrefab, repairPrefab, hazardPrefab);
+            CreateOpenWorldScene(CreateDefaultOpenWorldDefinitions());
             ConfigureBuildSettings();
             ConfigurePlayerSettings();
 
@@ -494,6 +496,34 @@ namespace VelocityRush.EditorTools
             return result;
         }
 
+        private static OpenWorldDefinition[] CreateDefaultOpenWorldDefinitions()
+        {
+            string[] ids = { "manhattan", "los-angeles", "miami" };
+            string[] names = { "Manhattan", "Los Angeles", "Miami" };
+            EnsureFolder(ResourceData + "/OpenWorld");
+            OpenWorldDefinition[] result = new OpenWorldDefinition[ids.Length];
+            for (int i = 0; i < ids.Length; i++)
+            {
+                string path = ResourceData + "/OpenWorld/OpenWorld_" + ids[i] + ".asset";
+                OpenWorldDefinition definition = AssetDatabase.LoadAssetAtPath<OpenWorldDefinition>(path);
+                if (definition == null)
+                {
+                    definition = ScriptableObject.CreateInstance<OpenWorldDefinition>();
+                    definition.cityModel = null;
+                    definition.worldSize = 360f;
+                    definition.roadWidth = 14f;
+                    definition.spawnPosition = new Vector3(0f, 1f, -108f);
+                    definition.spawnEuler = new Vector3(0f, 90f, 0f);
+                    AssetDatabase.CreateAsset(definition, path);
+                }
+                definition.id = ids[i];
+                definition.displayName = names[i];
+                EditorUtility.SetDirty(definition);
+                result[i] = definition;
+            }
+            return result;
+        }
+
         private static TrackDefinition[] CreateTracks()
         {
             string[] ids = { "desert_circuit", "city_circuit", "coast_circuit", "mountain_sprint", "harbor_run" };
@@ -541,6 +571,7 @@ namespace VelocityRush.EditorTools
             Button garage = CreateButton(canvas.transform, "Garage", "GARAGE", new Vector2(.5f, .37f)); UnityEventTools.AddPersistentListener(garage.onClick, controller.OpenGarage);
             Button settings = CreateButton(canvas.transform, "Settings", "SETTINGS", new Vector2(.5f, .27f)); UnityEventTools.AddPersistentListener(settings.onClick, controller.ToggleSettings);
             Button quit = CreateButton(canvas.transform, "Quit", "QUIT", new Vector2(.5f, .17f)); UnityEventTools.AddPersistentListener(quit.onClick, controller.Quit);
+            Button openWorld = CreateButton(canvas.transform, "OpenWorld", "OPEN WORLD", new Vector2(.5f, .07f)); UnityEventTools.AddPersistentListener(openWorld.onClick, controller.ToggleOpenWorld);
 
             GameObject modesPanel = CreatePanel(canvas.transform, "ModesPanel", new Vector2(.79f, .52f), new Vector2(300f, 330f));
             CreateText(modesPanel.transform, "Header", "RACE MODES", new Vector2(.5f, .87f), new Vector2(270f, 38f), 24, Color.white, TextAnchor.MiddleCenter);
@@ -554,7 +585,20 @@ namespace VelocityRush.EditorTools
             CreateText(settingsPanel.transform, "Header", "SETTINGS", new Vector2(.5f, .78f), new Vector2(260f, 44f), 24, Color.white, TextAnchor.MiddleCenter);
             CreateText(settingsPanel.transform, "Info", "Music, SFX, quality and tilt settings\nare exposed by SettingsController.", new Vector2(.5f, .47f), new Vector2(260f, 100f), 17, Color.white, TextAnchor.MiddleCenter);
             settingsPanel.SetActive(false);
+
+            GameObject openWorldPanel = CreatePanel(canvas.transform, "OpenWorldPanel", new Vector2(.79f, .52f), new Vector2(360f, 500f));
+            CreateText(openWorldPanel.transform, "Header", "OPEN WORLD", new Vector2(.5f, .91f), new Vector2(320f, 38f), 25, new Color(.15f, .85f, 1f), TextAnchor.MiddleCenter);
+            Text city = CreateText(openWorldPanel.transform, "City", "CITY: MANHATTAN", new Vector2(.5f, .80f), new Vector2(320f, 30f), 18, Color.white, TextAnchor.MiddleCenter);
+            Button manhattan = CreateButton(openWorldPanel.transform, "Manhattan", "MANHATTAN", new Vector2(.5f, .68f), new Vector2(280f, 42f)); UnityEventTools.AddPersistentListener(manhattan.onClick, controller.SelectManhattan);
+            Button losAngeles = CreateButton(openWorldPanel.transform, "LosAngeles", "LOS ANGELES", new Vector2(.5f, .57f), new Vector2(280f, 42f)); UnityEventTools.AddPersistentListener(losAngeles.onClick, controller.SelectLosAngeles);
+            Button miami = CreateButton(openWorldPanel.transform, "Miami", "MIAMI", new Vector2(.5f, .46f), new Vector2(280f, 42f)); UnityEventTools.AddPersistentListener(miami.onClick, controller.SelectMiami);
+            Button freeDrive = CreateButton(openWorldPanel.transform, "FreeDrive", "FREE DRIVE", new Vector2(.5f, .34f), new Vector2(280f, 42f)); UnityEventTools.AddPersistentListener(freeDrive.onClick, controller.PlayFreeDrive);
+            Button mission = CreateButton(openWorldPanel.transform, "Mission", "MISSION", new Vector2(.5f, .23f), new Vector2(280f, 42f)); UnityEventTools.AddPersistentListener(mission.onClick, controller.PlayMission);
+            Button openRace = CreateButton(openWorldPanel.transform, "OpenWorldRace", "OPEN WORLD RACE", new Vector2(.5f, .12f), new Vector2(280f, 42f)); UnityEventTools.AddPersistentListener(openRace.onClick, controller.PlayOpenWorldRace);
+            Button back = CreateButton(openWorldPanel.transform, "Back", "BACK", new Vector2(.5f, .025f), new Vector2(180f, 34f)); UnityEventTools.AddPersistentListener(back.onClick, controller.ToggleOpenWorld);
+            openWorldPanel.SetActive(false);
             SetObject(controller, "modesPanel", modesPanel); SetObject(controller, "settingsPanel", settingsPanel);
+            SetObject(controller, "openWorldPanel", openWorldPanel); SetObject(controller, "cityText", city);
             SaveScene(path);
         }
 
@@ -701,6 +745,28 @@ namespace VelocityRush.EditorTools
             SetArray(trackManager, "powerUpPrefabs", new[] { repair });
             SetArray(trackManager, "obstaclePrefabs", new[] { hazard });
             SetObject(run, "playerStart", start); SetObject(run, "trackManager", trackManager);
+            CreateRaceCamera();
+            CreateMinimapCamera();
+            CreateHud();
+            SaveScene(path);
+        }
+
+        /// <summary>Creates the shared city scene used by free drive, missions and open-world races.</summary>
+        public static void CreateOpenWorldScene(OpenWorldDefinition[] cities)
+        {
+            string path = SceneFolder + "/OpenWorld.unity";
+            if (!CanOverwrite(path)) return;
+            EnsureFolders();
+            NewScene(new Color(.08f, .12f, .16f));
+            CreateLighting(new Color(.08f, .12f, .16f));
+            CreatePersistentSystems();
+            Material roadMaterial = CreateMaterial("Assets/Art/Materials/M_OpenWorldRoad.mat", new Color(.08f, .09f, .11f), .05f, .2f);
+            Material groundMaterial = CreateMaterial("Assets/Art/Materials/M_OpenWorldGround.mat", new Color(.18f, .22f, .16f), 0f, .8f);
+            GameObject root = new GameObject("OpenWorldManager");
+            OpenWorldManager manager = root.AddComponent<OpenWorldManager>();
+            SetArray(manager, "cities", cities ?? new OpenWorldDefinition[0]);
+            SetObject(manager, "roadMaterial", roadMaterial);
+            SetObject(manager, "groundMaterial", groundMaterial);
             CreateRaceCamera();
             CreateMinimapCamera();
             CreateHud();

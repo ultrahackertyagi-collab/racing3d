@@ -1,0 +1,117 @@
+name: Android build
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      build_name:
+        description: 'APK base name'
+        required: false
+        default: 'VelocityRush'
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check-license:
+    name: Check Unity license secrets
+    runs-on: ubuntu-22.04
+    outputs:
+      has_license: ${{ steps.check.outputs.has_license }}
+    steps:
+      - id: check
+        env:
+          U_LIC: ${{ secrets.UNITY_LICENSE }}
+          U_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          U_PASS: ${{ secrets.UNITY_PASSWORD }}
+        run: |
+          if [[ -n "$U_LIC" && -n "$U_EMAIL" && -n "$U_PASS" ]]; then
+            echo "has_license=true" >> "$GITHUB_OUTPUT"
+            echo "Unity license credentials are present."
+          else
+            echo "has_license=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Add UNITY_LICENSE, UNITY_EMAIL and UNITY_PASSWORD as repository Actions secrets before building."
+          fi
+
+  build:
+    name: Build Velocity Rush APK
+    needs: check-license
+    if: needs.check-license.outputs.has_license == 'true'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install and materialize Git LFS models
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y git-lfs
+          git lfs install
+          git lfs pull
+
+      - name: Cache Unity Library
+        uses: actions/cache@v4
+        with:
+          path: |
+            reference/Zeeshanz103-Racing-game/Library
+            Library/bee_cache
+          key: Library-Android-${{ hashFiles('reference/Zeeshanz103-Racing-game/Assets/**', 'reference/Zeeshanz103-Racing-game/Packages/**', 'reference/Zeeshanz103-Racing-game/ProjectSettings/**') }}
+          restore-keys: |
+            Library-Android-
+            Library-
+
+      - name: Build Android APK
+        uses: game-ci/unity-builder@v4
+        env:
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_SERIAL: ${{ secrets.UNITY_SERIAL }}
+        with:
+          projectPath: reference/Zeeshanz103-Racing-game
+          unityVersion: 2022.3.62f1
+          targetPlatform: Android
+          buildMethod: VelocityRush.EditorTools.AndroidBuild.Build
+          buildName: ${{ github.event.inputs.build_name || 'VelocityRush' }}
+          buildsPath: reference/Zeeshanz103-Racing-game/build
+          androidExportType: androidPackage
+          customParameters: '-buildPath build/Android/VelocityRush.apk'
+          allowDirtyBuild: true
+
+      - name: Upload Android APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: velocity-rush-android
+          path: |
+            reference/Zeeshanz103-Racing-game/build/Android/**/*.apk
+            reference/Zeeshanz103-Racing-game/build/Android/VelocityRush.apk
+          if-no-files-found: error
+          retention-days: 30
+
+  missing-license:
+    name: Unity license required
+    needs: check-license
+    if: needs.check-license.outputs.has_license == 'false'
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Explain required setup
+        run: |
+          cat <<'EOF'
+          Velocity Rush Android build is configured, but Unity license secrets are missing.
+
+          Add these repository secrets under Settings → Secrets and variables → Actions:
+            UNITY_LICENSE   = contents of your Unity_lic.ulf file
+            UNITY_EMAIL     = your Unity account email
+            UNITY_PASSWORD  = your Unity account password
+            UNITY_SERIAL    = optional Unity serial
+
+          Then dispatch the Android build workflow again. Do not paste credentials into chat.
+          EOF
+          exit 1

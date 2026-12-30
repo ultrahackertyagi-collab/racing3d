@@ -1,6 +1,13 @@
-# Build the FULL Velocity Rush APK (GitHub Actions)
+# Legacy Android CI guide (old repository)
 
-Repo: **https://github.com/zeeshanzzz788/Racing-game**
+> **Current repo build route:** the root `.github/workflows/android.yml` is the
+> Android build workflow for `ultrahackertyagi-collab/racing3d`. It uses the
+> nested Unity project path and uploads `velocity-rush-android`. The direct VM
+> command is also documented in [REPO_MODEL_GAME.md](REPO_MODEL_GAME.md).
+> The legacy `zeeshanzzz788/Racing-game` instructions below are retained only as
+> reference and are not the current repository setup.
+
+Legacy repo: **https://github.com/zeeshanzzz788/Racing-game**
 
 This is the complete Unity game (all modes + garage + endless + polish).  
 CI runs `AndroidBuild.Build` → generates prototype content → compiles Android APK.

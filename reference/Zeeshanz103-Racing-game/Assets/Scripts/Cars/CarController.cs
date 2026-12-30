@@ -40,6 +40,8 @@ namespace VelocityRush.Cars
         [SerializeField] private Transform centerOfMass;
         [SerializeField] private Transform visualBody;
         [SerializeField] private Renderer[] damageRenderers;
+        [Tooltip("Keep imported glTF material colors/textures instead of applying the garage paint color.")]
+        [SerializeField] private bool preserveMaterialColors;
         [SerializeField] private bool autoAssignWheelRoles = true;
         [SerializeField] private bool initializeFromAssignedPresetOnAwake;
         [SerializeField] private CarDefinition assignedPreset;
@@ -571,7 +573,7 @@ namespace VelocityRush.Cars
             {
                 Renderer renderer = cachedDamageRenderers[i];
                 if (renderer == null) continue;
-                Color baseColor = Definition == null ? baseRendererColors[i] : paint;
+                Color baseColor = Definition == null || preserveMaterialColors ? baseRendererColors[i] : paint;
                 Color damagedColor = Color.Lerp(baseColor, damageTint, darken);
                 renderer.GetPropertyBlock(propertyBlock);
                 propertyBlock.SetColor(BaseColorId, damagedColor);
