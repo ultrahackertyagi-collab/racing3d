@@ -81,7 +81,11 @@ The initial campaign's ten level assets cycle through the five track definitions
 
 ## Free road/blockout assets
 
-No third-party models are committed to this project. Recommended free choices before buying a final environment kit:
+No third-party model binaries are committed to this project yet. The complete
+12-link Vinish/Quaternius collection requested for this project is cataloged in
+`Docs/MODEL_INVENTORY.md`; download/import instructions are in
+`Docs/MODELS_DOWNLOAD.md`. Recommended free choices before buying a final
+environment kit:
 
 - **ProBuilder** (free Unity Package Manager package): use it to create clean, grid-aligned road, barrier, ramp and bridge modules that preserve the TrackPiece anchor workflow.
 - **Unity URP Samples** (free first-party samples): useful for URP material, lighting and Shader Graph references when converting a road kit.
