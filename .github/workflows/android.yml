@@ -82,7 +82,6 @@ jobs:
           buildName: ${{ github.event.inputs.build_name || 'VelocityRush' }}
           buildsPath: reference/Zeeshanz103-Racing-game/build
           androidExportType: androidPackage
-          customParameters: '-buildPath build/Android/VelocityRush.apk'
           allowDirtyBuild: true
 
       - name: Upload Android APK
