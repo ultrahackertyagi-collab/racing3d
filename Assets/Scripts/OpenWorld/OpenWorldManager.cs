@@ -18,6 +18,7 @@ namespace VelocityRush.OpenWorld
         [SerializeField] private OpenWorldDefinition[] cities;
         [SerializeField] private Material roadMaterial;
         [SerializeField] private Material groundMaterial;
+        [Tooltip("Create visible gameplay road strips. A collision-only gameplay floor is always created; imported ground/street/road colliders are disabled.")]
         [SerializeField] private bool createGameplayRoad = true;
 
         private readonly List<MissionCheckpoint> missionCheckpoints = new List<MissionCheckpoint>();
@@ -121,13 +122,51 @@ namespace VelocityRush.OpenWorld
             {
                 cityInstance = Instantiate(city.cityModel, Vector3.zero, Quaternion.identity, root.transform);
                 cityInstance.name = "RepoCityModel";
-                if (!city.addCityColliders)
-                    foreach (Collider cityCollider in cityInstance.GetComponentsInChildren<Collider>(true))
-                        cityCollider.enabled = false;
+                ConfigureCityColliders(cityInstance);
             }
 
             playerSpawn = CreateSpawn(root.transform, city.spawnPosition, Quaternion.Euler(city.spawnEuler), "PlayerStart");
+            // The gameplay surface is always needed, even when its visible road strips are off.
+            // Imported ground/road boxes are disabled because their bounds can fill the spawn.
+            CreateGameplayGround(root.transform);
             if (createGameplayRoad) CreateGameplayRoad(root.transform);
+        }
+
+        private void ConfigureCityColliders(GameObject instance)
+        {
+            foreach (Collider cityCollider in instance.GetComponentsInChildren<Collider>(true))
+            {
+                // Keep authored building colliders when requested, but never use a ground or
+                // street bounding box as a solid obstacle. The gameplay surface supplies those.
+                cityCollider.enabled = city.addCityColliders && !IsGroundOrRoad(cityCollider.transform, instance.transform);
+            }
+        }
+
+        private static bool IsGroundOrRoad(Transform candidate, Transform cityRoot)
+        {
+            for (Transform current = candidate; current != null; current = current.parent)
+            {
+                string name = current.name;
+                if (name.StartsWith("Ground", System.StringComparison.OrdinalIgnoreCase) ||
+                    name.StartsWith("Street", System.StringComparison.OrdinalIgnoreCase) ||
+                    name.StartsWith("Road", System.StringComparison.OrdinalIgnoreCase))
+                    return true;
+                if (current == cityRoot) break;
+            }
+            return false;
+        }
+
+        private void CreateGameplayGround(Transform root)
+        {
+            float size = Mathf.Max(60f, city.worldSize);
+            Material ground = groundMaterial != null ? groundMaterial : roadMaterial;
+            GameObject block = CreateBlock(root, "GameplayGround", new Vector3(0f, -.55f, 0f), new Vector3(size, .5f, size), ground);
+            if (!createGameplayRoad)
+            {
+                // Keep a collision-only floor when the player chose the imported city visuals.
+                Renderer renderer = block.GetComponent<Renderer>();
+                if (renderer != null) renderer.enabled = false;
+            }
         }
 
         private void CreateGameplayRoad(Transform root)
@@ -135,8 +174,6 @@ namespace VelocityRush.OpenWorld
             float size = Mathf.Max(60f, city.worldSize);
             float radius = size * .3f;
             float roadLength = size * .7f;
-            Material ground = groundMaterial != null ? groundMaterial : roadMaterial;
-            CreateBlock(root, "GameplayGround", new Vector3(0f, -.55f, 0f), new Vector3(size, .5f, size), ground);
             CreateBlock(root, "RoadSouth", new Vector3(0f, -.04f, -radius), new Vector3(roadLength, .12f, city.roadWidth), roadMaterial);
             CreateBlock(root, "RoadNorth", new Vector3(0f, -.04f, radius), new Vector3(roadLength, .12f, city.roadWidth), roadMaterial);
             CreateBlock(root, "RoadWest", new Vector3(-radius, -.04f, 0f), new Vector3(city.roadWidth, .12f, roadLength), roadMaterial);
@@ -302,11 +339,18 @@ namespace VelocityRush.OpenWorld
         private void ResetPlayer()
         {
             if (player == null || playerSpawn == null) return;
-            player.transform.SetPositionAndRotation(playerSpawn.position, playerSpawn.rotation);
             if (player.Body != null)
             {
                 player.Body.velocity = Vector3.zero;
                 player.Body.angularVelocity = Vector3.zero;
+            }
+            player.transform.SetPositionAndRotation(playerSpawn.position, playerSpawn.rotation);
+            if (player.Body != null)
+            {
+                // Keep the physics body and its interpolated transform on the same spawn pose.
+                player.Body.position = playerSpawn.position;
+                player.Body.rotation = playerSpawn.rotation;
+                player.Body.WakeUp();
             }
             player.RepairFully();
         }

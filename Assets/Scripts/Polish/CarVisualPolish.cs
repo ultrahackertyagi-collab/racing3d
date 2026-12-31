@@ -23,6 +23,9 @@ namespace VelocityRush.Polish
         private static readonly int SmoothnessId = Shader.PropertyToID("_Smoothness");
         private static readonly int CoatMaskId = Shader.PropertyToID("_CoatMask");
         private static readonly int CoatSmoothnessId = Shader.PropertyToID("_CoatSmoothness");
+        private static readonly int GlossMapScaleId = Shader.PropertyToID("_GlossMapScale");
+        private static readonly int SpecularHighlightsId = Shader.PropertyToID("_SpecularHighlights");
+        private static readonly int EnvironmentReflectionsId = Shader.PropertyToID("_EnvironmentReflections");
         private static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor");
 
         private void Awake()
@@ -52,6 +55,9 @@ namespace VelocityRush.Polish
                 block.SetFloat(SmoothnessId, smoothness);
                 block.SetFloat(CoatMaskId, clearCoatMask);
                 block.SetFloat(CoatSmoothnessId, clearCoatSmoothness);
+                block.SetFloat(GlossMapScaleId, smoothness);
+                block.SetFloat(SpecularHighlightsId, 1f);
+                block.SetFloat(EnvironmentReflectionsId, 1f);
                 block.SetColor(EmissionColorId, emission);
                 renderer.SetPropertyBlock(block);
             }

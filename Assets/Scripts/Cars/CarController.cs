@@ -108,6 +108,7 @@ namespace VelocityRush.Cars
         private bool externalNitro;
         private bool externalHandbrake;
         private float lastDamageTime;
+        private bool inputEnabledBeforeWreck = true;
         private float difficultyMultiplier = 1f;
         private float engineUpgradeMultiplier = 1f;
         private float handlingUpgradeMultiplier = 1f;
@@ -139,7 +140,9 @@ namespace VelocityRush.Cars
             assignedPreset = definition;
             IsPlayer = isPlayer;
             InputEnabled = true;
+            inputEnabledBeforeWreck = true;
             IsWrecked = false;
+            IsNitroActive = false;
             Damage = 0f;
             nitroRemaining = definition == null ? 0f : definition.nitroCapacity;
             nitroCooldownRemaining = 0f;
@@ -195,14 +198,38 @@ namespace VelocityRush.Cars
 
         public void Repair(float amount)
         {
-            if (amount <= 0f || Damage <= 0f) return;
+            if (amount <= 0f || (Damage <= 0f && !IsWrecked)) return;
             Damage = Mathf.Max(0f, Damage - amount);
-            IsWrecked = false;
+            if (IsWrecked && Damage < maxDamage) ClearWreckState();
             ApplyPaintAndDamage();
             DamageChanged?.Invoke(DamageNormalized);
         }
 
-        public void RepairFully() => Repair(maxDamage);
+        public void RepairFully()
+        {
+            // A severe impact can wreck a car before its damage reaches maxDamage. Full repair
+            // must still clear that state and restore control, including when Damage is zero.
+            Damage = 0f;
+            ClearWreckState();
+            lastDamageTime = 0f;
+            ApplyPaintAndDamage();
+            DamageChanged?.Invoke(0f);
+        }
+
+        private void ClearWreckState()
+        {
+            bool wasWrecked = IsWrecked;
+            IsWrecked = false;
+            IsNitroActive = false;
+            if (wasWrecked) InputEnabled = inputEnabledBeforeWreck;
+            if (wheels == null) return;
+            for (int i = 0; i < wheels.Length; i++)
+            {
+                if (wheels[i] == null || wheels[i].collider == null) continue;
+                wheels[i].collider.motorTorque = 0f;
+                wheels[i].collider.brakeTorque = 0f;
+            }
+        }
 
         public void ApplyDamage(float amount)
         {
@@ -603,6 +630,7 @@ namespace VelocityRush.Cars
         private void Wreck(float impact)
         {
             if (IsWrecked) return;
+            inputEnabledBeforeWreck = InputEnabled;
             IsWrecked = true;
             InputEnabled = false;
             IsNitroActive = false;
