@@ -149,7 +149,7 @@ namespace VelocityRush.EditorTools
             return pipeline;
         }
 
-        private static VolumeProfile CreateMobilePolishProfile()
+        public static VolumeProfile CreateMobilePolishProfile()
         {
             const string path = "Assets/Settings/Rendering/VP_MobilePolish.asset";
             VolumeProfile profile = AssetDatabase.LoadAssetAtPath<VolumeProfile>(path);
@@ -167,7 +167,9 @@ namespace VelocityRush.EditorTools
             colorAdjustments.contrast.Override(4f);
             colorAdjustments.saturation.Override(3f);
             if (!profile.TryGet(out MotionBlur motionBlur)) motionBlur = profile.Add<MotionBlur>(true);
+            motionBlur.active = true;
             motionBlur.intensity.Override(.08f);
+            motionBlur.clamp.Override(.03f);
             EditorUtility.SetDirty(profile);
             return profile;
         }
@@ -198,6 +200,10 @@ namespace VelocityRush.EditorTools
             material.SetColor("_Color", color);
             if (material.HasProperty("_Metallic")) material.SetFloat("_Metallic", metallic);
             if (material.HasProperty("_Smoothness")) material.SetFloat("_Smoothness", smoothness);
+            if (material.HasProperty("_GlossMapScale")) material.SetFloat("_GlossMapScale", smoothness);
+            if (material.HasProperty("_Glossiness")) material.SetFloat("_Glossiness", smoothness);
+            if (material.HasProperty("_SpecularHighlights")) material.SetFloat("_SpecularHighlights", 1f);
+            if (material.HasProperty("_EnvironmentReflections")) material.SetFloat("_EnvironmentReflections", 1f);
             EditorUtility.SetDirty(material);
             return material;
         }
@@ -214,6 +220,7 @@ namespace VelocityRush.EditorTools
             bodyCollider.center = new Vector3(0f, .65f, 0f);
             bodyCollider.size = new Vector3(1.7f, .7f, 3.4f);
             root.AddComponent<CarController>();
+            root.AddComponent<CarWheelIkController>();
             root.AddComponent<CarVisualPolish>();
             root.AddComponent<CarCinematicPolish>();
             root.AddComponent<CarAudioController>();
@@ -996,7 +1003,11 @@ namespace VelocityRush.EditorTools
             RenderSettings.ambientLight = background;
         }
 
-        private static void SaveScene(string path) => EditorSceneManager.SaveScene(SceneManager.GetActiveScene(), path);
+        private static void SaveScene(string path)
+        {
+            VelocityRushVisualEffectsBootstrap.ApplyToActiveScene(path);
+            EditorSceneManager.SaveScene(SceneManager.GetActiveScene(), path);
+        }
 
         private static void ConfigureBuildSettings()
         {

@@ -76,8 +76,32 @@ namespace VelocityRush.Polish
             RenderSettings.fog = true;
             RenderSettings.fogColor = IsRaining ? rainFogColor : clearFogColor;
             RenderSettings.fogDensity = IsRaining ? rainFogDensity : clearFogDensity;
-            if (skyboxMaterial != null && skyboxMaterial.HasProperty("_Exposure"))
-                skyboxMaterial.SetFloat("_Exposure", Mathf.Lerp(.35f, 1.2f, sunlight));
+            if (skyboxMaterial != null)
+            {
+                if (skyboxMaterial.HasProperty("_Exposure"))
+                    skyboxMaterial.SetFloat("_Exposure", Mathf.Lerp(.35f, 1.2f, sunlight));
+                if (skyboxMaterial.HasProperty("_SunDirection"))
+                {
+                    Vector3 direction = sun != null ? -sun.transform.forward : Vector3.forward;
+                    skyboxMaterial.SetVector("_SunDirection", new Vector4(direction.x, direction.y, direction.z, 0f));
+                }
+                if (skyboxMaterial.HasProperty("_SunColor") && sun != null) skyboxMaterial.SetColor("_SunColor", sun.color);
+                if (skyboxMaterial.HasProperty("_SunIntensity"))
+                    skyboxMaterial.SetFloat("_SunIntensity", sun != null ? Mathf.Max(0f, sun.intensity) : 1f);
+
+                Color top = Color.Lerp(new Color(.015f, .035f, .10f), new Color(.08f, .24f, .55f), sunlight);
+                Color horizon = Color.Lerp(clearFogColor, new Color(.95f, .58f, .32f), (1f - sunlight) * .35f);
+                if (IsRaining)
+                {
+                    top = Color.Lerp(top, new Color(.10f, .14f, .19f), .7f);
+                    horizon = rainFogColor;
+                }
+                if (skyboxMaterial.HasProperty("_TopColor")) skyboxMaterial.SetColor("_TopColor", top);
+                if (skyboxMaterial.HasProperty("_HorizonColor")) skyboxMaterial.SetColor("_HorizonColor", horizon);
+                if (skyboxMaterial.HasProperty("_GroundColor")) skyboxMaterial.SetColor("_GroundColor", horizon * .35f);
+                if (skyboxMaterial.HasProperty("_ScatteringStrength")) skyboxMaterial.SetFloat("_ScatteringStrength", IsRaining ? .25f : .7f);
+                if (skyboxMaterial.HasProperty("_MieScattering")) skyboxMaterial.SetFloat("_MieScattering", IsRaining ? .1f : .35f);
+            }
         }
     }
 }

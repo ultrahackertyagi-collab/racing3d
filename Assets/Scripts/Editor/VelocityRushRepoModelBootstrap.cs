@@ -6,6 +6,7 @@ using UnityEditor;
 using UnityEngine;
 using VelocityRush.Cars;
 using VelocityRush.Data;
+using VelocityRush.Polish;
 
 namespace VelocityRush.EditorTools
 {
@@ -155,6 +156,7 @@ namespace VelocityRush.EditorTools
             body.interpolation = RigidbodyInterpolation.Interpolate;
             BoxCollider bodyCollider = root.AddComponent<BoxCollider>();
             CarController controller = root.AddComponent<CarController>();
+            root.AddComponent<CarWheelIkController>();
 
             GameObject visual = UnityEngine.Object.Instantiate(source);
             visual.name = "BodyVisual";
@@ -276,16 +278,38 @@ namespace VelocityRush.EditorTools
 
         private static void AddApproximateCityColliders(GameObject root)
         {
+            // A box around a ground/street mesh is a solid volume, not a road surface.
+            // Their colliders are replaced by the gameplay ground/road colliders at runtime.
+            // Remove any imported ground/road colliders too, including colliders on a parent.
+            foreach (Collider collider in root.GetComponentsInChildren<Collider>(true))
+                if (IsGroundOrRoad(collider.transform, root.transform))
+                    UnityEngine.Object.DestroyImmediate(collider);
+
             HashSet<GameObject> processed = new HashSet<GameObject>();
             foreach (MeshFilter filter in root.GetComponentsInChildren<MeshFilter>(true))
             {
-                if (filter.sharedMesh == null || processed.Contains(filter.gameObject)) continue;
+                if (filter.sharedMesh == null || processed.Contains(filter.gameObject) ||
+                    IsGroundOrRoad(filter.transform, root.transform)) continue;
                 processed.Add(filter.gameObject);
                 if (filter.gameObject.GetComponent<Collider>() != null) continue;
                 BoxCollider collider = filter.gameObject.AddComponent<BoxCollider>();
                 collider.center = filter.sharedMesh.bounds.center;
                 collider.size = filter.sharedMesh.bounds.size;
             }
+        }
+
+        private static bool IsGroundOrRoad(Transform candidate, Transform root)
+        {
+            for (Transform current = candidate; current != null; current = current.parent)
+            {
+                string name = current.name;
+                if (name.StartsWith("Ground", System.StringComparison.OrdinalIgnoreCase) ||
+                    name.StartsWith("Street", System.StringComparison.OrdinalIgnoreCase) ||
+                    name.StartsWith("Road", System.StringComparison.OrdinalIgnoreCase))
+                    return true;
+                if (current == root) break;
+            }
+            return false;
         }
 
         private static void UpdateCarDefinitions(List<ModelEntry> models)
