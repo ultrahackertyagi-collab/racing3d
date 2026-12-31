@@ -1,11 +1,13 @@
+> Historical snapshot preserved during the direct-Git cleanup. Links have been adjusted for this location; see `Assets/ThirdParty/README.md` for current instructions.
+
 # ThirdParty — downloaded 3D models
 
 This folder is the destination for the **complete 12-link model collection**.
 The authoritative per-model catalog is
-[`scripts/model_catalog.json`](../../scripts/model_catalog.json), and the
-human-readable checklist is [`Docs/MODEL_INVENTORY.md`](../../Docs/MODEL_INVENTORY.md).
+[`scripts/model_catalog.json`](../scripts/model_catalog.json), and the
+human-readable checklist is [`Docs/MODEL_INVENTORY.md`](MODEL_INVENTORY.md).
 Import and licence instructions are in
-[`Docs/MODELS_DOWNLOAD.md`](../../Docs/MODELS_DOWNLOAD.md).
+[`MODELS_DOWNLOAD.md`](MODELS_DOWNLOAD.md).
 
 ## Layout
 
@@ -23,7 +25,7 @@ ThirdParty/
 ```
 
 Run the downloader on your own machine or through the repository-root
-[GitHub Actions workflow](../../../../.github/workflows/download-models.yml). The
+[GitHub Actions workflow](../.github/workflows/download-models.yml). The
 sandbox itself cannot reach the model hosts:
 
 ```bash
@@ -38,7 +40,7 @@ Worlds and Real US Cities GLBs as well as the car/parts packs. Use
 `--allow-incomplete` only when a CI job must upload a partial artifact. For
 Quaternius choose the complete **free Standard** pack (6 base models + 20
 hairstyle variants), not a paid Source/patron kit. See
-`Docs/MODELS_DOWNLOAD.md` for the Actions artifact instructions.
+`MODELS_DOWNLOAD.md` for the Actions artifact instructions.
 
 ## Git / size policy
 
@@ -55,5 +57,5 @@ hairstyle variants), not a paid Source/patron kit. See
 - Keep each pack's `CREDITS.txt` (inside ZIPs) next to its files. Vinish is
   **CC BY 4.0** (credit required); Quaternius is **CC0**.
 - Unity imports GLB through **glTFast** (`com.unity.cloud.gltfast`, already in
-  `Packages/manifest.json`). See `Docs/MODELS_DOWNLOAD.md` for the car prefab
+  `Packages/manifest.json`). See `MODELS_DOWNLOAD.md` for the car prefab
   and map-import steps.

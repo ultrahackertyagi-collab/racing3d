@@ -18,10 +18,11 @@
 
 ## Repo-model content
 
-The Unity project is at the **repository root**. Materialize the binary models with
-`git lfs pull`, then open this root folder in Unity **2022.3.62f1** and choose
-**Velocity Rush → Import Repo Models & Create Game**. Binary car models and all
-three full-city GLBs are required; do not substitute primitive cars or another city.
+The Unity project is at the **repository root**. Binary models are stored directly
+in Git under `Assets/ThirdParty/`; verify their GLB headers, then open this root
+folder in Unity **2022.3.62f1** and choose **Velocity Rush → Import Repo Models &
+Create Game**. Binary car models and all three full-city GLBs are required; do not
+substitute primitive cars or another city.
 
 ## Build APK (GitHub Actions)
 

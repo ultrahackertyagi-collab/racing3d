@@ -23,7 +23,7 @@ namespace VelocityRush.EditorTools
             {
                 throw new BuildFailedException(
                     "Required binary car GLBs and all three full-city GLBs are missing. " +
-                    "Run git lfs pull on the build machine and verify the model files before building.");
+                    "Restore the actual binary model files under Assets/ThirdParty and verify their GLB headers before building.");
             }
 
             // Do not regenerate an existing model-based project: the original prototype

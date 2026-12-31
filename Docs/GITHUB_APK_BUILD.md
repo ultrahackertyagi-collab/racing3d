@@ -9,7 +9,7 @@ The active workflow is [`.github/workflows/android.yml`](../.github/workflows/an
 - Unity **2022.3.62f1** with Android Build Support.
 - Binary car GLBs and all three full-city GLBs:
   `midtown-manhattan.glb`, `downtown-los-angeles.glb`, and `brickell-miami.glb`.
-- Materialize Git LFS files before Unity import with `git lfs pull`.
+- Binary models are stored directly in Git under `Assets/ThirdParty/`; verify GLB headers before Unity import.
 - The Android build fails instead of substituting primitive cars or another city
   when required models or scenes are missing.
 
@@ -37,7 +37,7 @@ Activation reference: https://game.ci/docs/github/activation
 ## Run the APK build
 
 1. Open **Actions → Android build → Run workflow** and select `main`.
-2. The workflow checks out the repository, installs Git LFS, pulls model objects,
+2. The workflow checks out the repository, verifies direct-Git GLB payloads,
    and builds with `projectPath: .`.
 3. After a successful Unity build, download the **`velocity-rush-android`** artifact.
    The APK is uploaded from `build/Android/`.

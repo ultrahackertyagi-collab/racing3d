@@ -11,7 +11,7 @@ namespace VelocityRush.EditorTools
 {
     /// <summary>
     /// Imports the repository's actual third-party art and creates model-based gameplay content.
-    /// Run this on the machine where the LFS/VM model collection has been materialized.
+    /// Run this on a machine with Unity and the direct-Git binary model collection.
     /// </summary>
     public static class VelocityRushRepoModelBootstrap
     {
@@ -43,7 +43,7 @@ namespace VelocityRush.EditorTools
             {
                 Debug.LogError("Velocity Rush needs binary car GLBs and all three full-city GLBs " +
                     "(midtown-manhattan, downtown-los-angeles, brickell-miami) under Assets/ThirdParty/Vinish. " +
-                    "Materialize Git LFS files on the VM first; pointer files are not models. No prototype substitute was generated.");
+                    "Restore actual binary models under Assets/ThirdParty first; pointer or invalid files are not models. No prototype substitute was generated.");
                 return;
             }
 
@@ -106,7 +106,7 @@ namespace VelocityRush.EditorTools
                 if (!supported)
                 {
                     if (extension == ".glb" || extension == ".fbx")
-                        Debug.LogWarning("Skipped non-binary model (possible Git LFS pointer): " + file);
+                        Debug.LogWarning("Skipped non-binary or invalid model: " + file);
                     continue;
                 }
                 string assetPath = ToAssetPath(file);
@@ -127,7 +127,7 @@ namespace VelocityRush.EditorTools
             {
                 if (!IsBinaryGlb(file))
                 {
-                    Debug.LogWarning("Skipped non-binary model (possible Git LFS pointer): " + file);
+                    Debug.LogWarning("Skipped non-binary or invalid model: " + file);
                     continue;
                 }
                 string assetPath = ToAssetPath(file);

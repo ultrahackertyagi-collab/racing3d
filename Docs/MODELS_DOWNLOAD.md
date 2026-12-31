@@ -1,10 +1,9 @@
 # 3D Models — Complete Download & Import Guide
 
 > The catalog covers all **12 supplied links / 195 entries**; it is a checklist,
-> not proof that every binary is present locally. PR #3 is merged into `main`,
-> but its GitHub files are LFS pointers until `git lfs pull` materializes them.
-> The VM previously reported 169 direct Vinish GLBs downloaded; verify the actual
-> files and the remaining Quaternius entries before calling the collection complete.
+> not proof that every binary is present locally. The uploaded collection is
+> stored directly in Git under `Assets/ThirdParty/`; verify the actual files and
+> the remaining Quaternius entries before calling the collection complete.
 > The open-world plan is in `Docs/OPEN_WORLD.md`; the full per-model checklist is
 > in `Docs/MODEL_INVENTORY.md`.
 >
@@ -20,32 +19,28 @@ workflow for this task. The VM already has the project at
 
 ```bash
 cd /home/ubuntu/racing3d
-sudo apt-get update
-sudo apt-get install -y git-lfs
-git lfs install
 git fetch origin
-git lfs pull
 
 python3 scripts/download_models.py --all --discover \
   --report model-report.json --allow-incomplete
 ```
 
-`git lfs pull` is required when Git shows 132–133-byte `.glb` files: those are
-LFS pointers, not models. The downloader report must be checked separately;
-`--allow-incomplete` permits a partial report and does not mean the collection
-is complete. Quaternius requires its official free **Standard** pack and is not
-silently substituted with a paid Source kit. The complete-pack/hairstyle issue
-is deferred for the current gameplay pass.
+A 128–133-byte text `.glb` file may be an LFS pointer, not a model; replace it
+with the actual binary and verify its `glTF` header. The downloader report must
+be checked separately; `--allow-incomplete` permits a partial report and does not
+mean the collection is complete. Quaternius requires its official free
+**Standard** pack and is not silently substituted with a paid Source kit. The
+complete-pack/hairstyle issue is deferred for the current gameplay pass.
 
 For Unity generation and validation, continue with
 [REPO_MODEL_GAME.md](REPO_MODEL_GAME.md).
 
 ## ⚠️ Network limitation — verify binary files, not pointer files
 
-The Arena sandbox cannot reach the Vinish/Quaternius model hosts or the signed
-Git LFS download host. PR #3 is merged, but this workspace still has pointer
-text rather than model binaries. Use the Oracle VM commands above; do not use
-the old Actions artifact route.
+The Arena sandbox cannot reach the Vinish/Quaternius model hosts or signed
+download hosts. The uploaded repository collection is stored directly in Git;
+verify its binary files locally. Do not use the old Actions artifact route for
+this direct-Git collection.
 
 ```bash
 cd /home/ubuntu/racing3d
@@ -100,9 +95,9 @@ destination.
 > Supercars reduces the estimate to **about 673 MB / 0.67 GB**. Sizes are
 > rounded; the Quaternius.com package can differ, so check its download dialog.
 > OBJ/STL/glTF downloads in additional formats and unzipping need extra space.
-> Do not commit all binaries to public GitHub. Downloaded model/archive files
-> are git-ignored under `Assets/ThirdParty/`; use `git add -f` only for files
-> you intentionally want to version. Keep license/credit files in git.
+> For this direct-Git collection, required model binaries are tracked directly
+> under `Assets/ThirdParty/`; do not commit partial `.part` downloads. Keep
+> license/credit files in Git.
 
 ## Direct download links and manual packs
 

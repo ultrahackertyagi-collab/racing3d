@@ -9,7 +9,10 @@ This pass adds code for using the repository's own Vinish car and city models:
 - The existing `CarController`, input, chase camera, HUD, `RaceManager`, `WaypointCircuit` and AI cars are reused.
 - The main menu has **OPEN WORLD → Free Drive / Mission / Open World Race** for a selected city.
 
-**This is not yet a validated release build.** The Arena sandbox has no Unity Editor and could not materialize Git LFS payloads. PR #3 is merged, but GitHub's normal files API still shows LFS pointer text for the models. Run the importer on the Oracle VM where the binary collection exists, then perform the Play Mode checks below.
+**This is not yet a validated release build.** The Arena sandbox has no Unity
+Editor, so Unity compilation and Play Mode validation have not been performed.
+The uploaded model collection is stored directly in Git under `Assets/ThirdParty/`;
+run the importer on a machine with Unity and perform the Play Mode checks below.
 
 The current open-world scene loads **one selected city at a time**. Stitching all three cities into one continuous map, district/block streaming, traffic AI and the complete mission campaign are still future work. The Quaternius complete-pack/hairstyle issue remains deferred as requested; this pass does not claim those 20 hairstyles were acquired.
 
@@ -20,12 +23,8 @@ Run these in the VM terminal, not in GitHub Actions:
 ```bash
 cd /home/ubuntu/racing3d
 
-# git-lfs is needed to turn the repository's pointer files into actual GLB/FBX bytes.
-sudo apt-get update
-sudo apt-get install -y git-lfs
-git lfs install
+# Models are stored directly in Git; no LFS materialization is required.
 git fetch origin
-git lfs pull
 
 # Re-check/fill the catalog if the VM does not already have the collection.
 python3 scripts/download_models.py --all --discover \
@@ -49,7 +48,7 @@ for name in ('midtown-manhattan.glb', 'downtown-los-angeles.glb', 'brickell-miam
 PY
 ```
 
-The earlier VM report was **169 direct GLBs OK, 0 failed**, but that is not proof of Unity validity or of all 195 catalog entries. Check the report and the binary check above. A missing/LFS-pointer file must be fetched before Unity import; do not rename a pointer to `.glb` and import it.
+The earlier VM report was **169 direct GLBs OK, 0 failed**, but that is not proof of Unity validity or of all 195 catalog entries. Check the report and the binary check above. A missing or non-binary GLB must be replaced with the actual binary before Unity import; do not rename a pointer to `.glb` and import it.
 
 ## 2. Generate the game content in Unity
 
@@ -63,7 +62,9 @@ The earlier VM report was **169 direct GLBs OK, 0 failed**, but that is not proo
    - If binary cars or any of the three full-city GLBs are absent, it stops with an error instead of silently generating a primitive replacement or substituting another city.
 5. Open `Assets/Scenes/MainMenu.unity`, press **Play**, then choose **OPEN WORLD**, a city, and one of **FREE DRIVE**, **MISSION**, or **OPEN WORLD RACE**.
 
-Generated prefabs, scenes and data are local Unity products. Do not commit a several-hundred-MB generated collection accidentally; keep source credits and the reproducible importer in Git.
+Generated prefabs, scenes and data are local Unity products. Do not commit them
+accidentally; source model binaries are intentionally tracked directly under
+`Assets/ThirdParty/`, and source credits and the reproducible importer remain in Git.
 
 ## 3. Android APK build on the Oracle VM
 
@@ -87,8 +88,8 @@ ls -lh "$PWD/build/Android/VelocityRush.apk"
 ## 4. GitHub Actions Android build
 
 After this branch is merged to `main`, the root `.github/workflows/android.yml`
-runs on pushes to `main` and can also be dispatched manually. It materializes
-Git LFS models, builds the Unity project from the repository root with Unity
+runs on pushes to `main` and can also be dispatched manually. It verifies
+direct-Git GLB payloads and builds the Unity project from the repository root with Unity
 2022.3.62f1, and uploads the `velocity-rush-android` artifact. Configure `UNITY_LICENSE`,
 `UNITY_EMAIL`, `UNITY_PASSWORD`, and optionally `UNITY_SERIAL` as repository
 Actions secrets before running it. Credentials should only be stored in the

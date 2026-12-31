@@ -27,17 +27,6 @@ Thumbs.db
 # Addressables / generated data
 Assets/AddressableAssetsData/*/*.bin*
 
-# Downloaded third-party models (complete local collection; see Assets/ThirdParty/README.md)
-# Keep credits/docs tracked, but do not commit the several-hundred-MB model collection.
-Assets/ThirdParty/Vinish/**/*.glb
-Assets/ThirdParty/Vinish/**/*.gltf
-Assets/ThirdParty/Vinish/**/*.zip
-Assets/ThirdParty/Vinish/**/*.fbx
-Assets/ThirdParty/Vinish/**/*.obj
-Assets/ThirdParty/Vinish/**/*.stl
-Assets/ThirdParty/Quaternius/Characters/**/*.glb
-Assets/ThirdParty/Quaternius/Characters/**/*.gltf
-Assets/ThirdParty/Quaternius/Characters/**/*.zip
-Assets/ThirdParty/Quaternius/Characters/**/*.fbx
-Assets/ThirdParty/Quaternius/Characters/**/*.bin
+# Model binaries are intentionally tracked directly in Git.
+# Do not commit partial downloads.
 Assets/ThirdParty/**/*.part
