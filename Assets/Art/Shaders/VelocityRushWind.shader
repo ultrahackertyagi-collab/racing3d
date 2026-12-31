@@ -62,7 +62,7 @@ Shader "VelocityRush/Wind"
                 float2 uv : TEXCOORD0;
                 float3 normalWS : TEXCOORD1;
                 float3 positionWS : TEXCOORD2;
-                UNITY_FOG_COORDS(3)
+                float fogCoord : TEXCOORD3;
             };
 
             Varyings Vert(Attributes input)
@@ -81,7 +81,7 @@ Shader "VelocityRush/Wind"
                 output.uv = TRANSFORM_TEX(input.uv, _BaseMap);
                 output.normalWS = TransformObjectToWorldNormal(input.normalOS);
                 output.positionWS = positionWS;
-                UNITY_TRANSFER_FOG(output, output.positionCS);
+                output.fogCoord = ComputeFogFactor(output.positionCS.z);
                 return output;
             }
 
@@ -94,7 +94,7 @@ Shader "VelocityRush/Wind"
                 half diffuse = saturate(dot(normalWS, mainLight.direction));
                 half3 lighting = mainLight.color * mainLight.distanceAttenuation * diffuse + half3(0.18, 0.18, 0.18);
                 half3 color = baseColor.rgb * lighting;
-                UNITY_APPLY_FOG(input.fogCoord, color);
+                color = MixFog(color, input.fogCoord);
                 return half4(color, 1.0);
             }
             ENDHLSL

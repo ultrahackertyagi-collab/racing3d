@@ -33,13 +33,18 @@ namespace VelocityRush.OpenWorld
         private float elapsedSeconds;
         private bool missionActive;
         private bool modelMissing;
+        private bool cityReady;
+        private bool primitiveCityFallback;
+        private bool roadGraphAttempted;
+        private OpenWorldRoadGraph roadGraph;
+        private Bounds cityBounds;
 
-        private void Start()
+        private IEnumerator Start()
         {
             if (GameManager.Instance == null)
             {
                 Debug.LogError("Velocity Rush OpenWorld needs the persistent GameManager service.");
-                return;
+                yield break;
             }
 
             LoadCitiesIfNeeded();
@@ -49,10 +54,14 @@ namespace VelocityRush.OpenWorld
             if (city == null)
             {
                 Debug.LogError("Velocity Rush has no OpenWorldDefinition for city '" + cityId + "'.");
-                return;
+                yield break;
             }
 
-            BuildCity();
+            // Let the existing physics scene settle. BuildCity waits again after creating the
+            // imported MeshColliders, before using them for spawn alignment or road-graph queries.
+            yield return new WaitForFixedUpdate();
+            yield return BuildCity();
+            if (!cityReady) yield break;
             if (session != null && session.Mode == GameMode.OpenWorldRace) StartOpenWorldRace();
             else
             {
@@ -113,153 +122,171 @@ namespace VelocityRush.OpenWorld
             return null;
         }
 
-        private void BuildCity()
+        private IEnumerator BuildCity()
         {
+            cityReady = false;
+            roadGraph = null;
+            roadGraphAttempted = false;
+            cityBounds = new Bounds(Vector3.zero, Vector3.zero);
             GameObject root = new GameObject("OpenWorld_" + city.id);
             root.transform.SetParent(transform, false);
             modelMissing = city.cityModel == null;
-            bool importedSurfaces = !modelMissing && useImportedCitySurfaces;
+            bool primitiveFallback = modelMissing || !useImportedCitySurfaces;
+            primitiveCityFallback = primitiveFallback;
             if (modelMissing)
                 Debug.LogWarning("Velocity Rush city model is missing for '" + city.id + "'. The gameplay road is a visible fallback, not repo art.");
+            else if (primitiveFallback)
+                Debug.LogWarning("Velocity Rush is using the primitive gameplay surface for '" + city.id +
+                    "'; imported city visuals will not be shown.");
             else
             {
-                cityInstance = Instantiate(city.cityModel, Vector3.zero, Quaternion.identity, root.transform);
+                cityInstance = Instantiate(city.cityModel, root.transform);
+                // Do not reset the imported root with the position/rotation Instantiate overload.
+                // The prefab and its child hierarchy already contain the authored city transform.
+                cityInstance.transform.localPosition = city.cityModel.transform.localPosition;
+                cityInstance.transform.localRotation = city.cityModel.transform.localRotation;
+                cityInstance.transform.localScale = city.cityModel.transform.localScale;
                 cityInstance.name = "RepoCityModel";
-                bool hasImportedSurface = ConfigureCityColliders(cityInstance, importedSurfaces);
-                if (importedSurfaces && !hasImportedSurface)
+                if (!ConfigureCityColliders(cityInstance, true))
                 {
-                    Debug.LogWarning("Velocity Rush found no usable imported road surface for '" + city.id +
-                        "'. Using the primitive gameplay floor and roads instead.");
-                    ConfigureCityColliders(cityInstance, false);
-                    importedSurfaces = false;
+                    // Do not put a flat gameplay floor underneath imported art. That looks like
+                    // floating city geometry and hides the actual collider/import problem.
+                    Debug.LogError("Velocity Rush could not configure imported road surfaces for '" + city.id +
+                        "'. Run Velocity Rush > Import Repo Models & Create Game in Unity and resolve the import error before Play Mode.");
+                    yield break;
                 }
             }
 
-            // Imported meshes already contain the city's varying road/terrain heights. Only the
-            // fallback path creates the old flat gameplay floor and road strips.
-            if (!importedSurfaces)
+            // Imported meshes contain the city's authored road/terrain heights. Only the explicit
+            // missing-model/primitive fallback creates the old flat gameplay floor and road strips.
+            if (primitiveFallback)
             {
                 CreateGameplayGround(root.transform);
                 if (createGameplayRoad) CreateGameplayRoad(root.transform);
             }
             Physics.SyncTransforms();
+            if (!primitiveFallback) cityBounds = CalculateCityBounds(cityInstance);
+
+            // ConfigureCityColliders runs after the first wait above. Give the newly instantiated
+            // MeshColliders a physics step before using them for spawn or route raycasts.
+            yield return new WaitForFixedUpdate();
+            Physics.SyncTransforms();
             Vector3 spawnPosition = ResolveSurfacePosition(city.spawnPosition);
-            if (importedSurfaces && !TryGetSurface(spawnPosition, out Vector3 ignoredSurface))
+            if (!primitiveFallback && !TryGetSurface(spawnPosition, out Vector3 ignoredSurface))
             {
-                Debug.LogWarning("Velocity Rush could not resolve the spawn for '" + city.id +
-                    "'. Switching to the primitive gameplay surface.");
-                ConfigureCityColliders(cityInstance, false);
-                importedSurfaces = false;
-                CreateGameplayGround(root.transform);
-                if (createGameplayRoad) CreateGameplayRoad(root.transform);
-                Physics.SyncTransforms();
-                spawnPosition = ResolveSurfacePosition(city.spawnPosition);
+                Debug.LogError("Velocity Rush could not resolve a drivable imported road at the spawn for '" +
+                    city.id + "'. Regenerate the city prefab or author a route on an asphalt surface; no primitive floor was substituted.");
+                yield break;
             }
             playerSpawn = CreateSpawn(root.transform, spawnPosition,
                 Quaternion.Euler(city.spawnEuler), "PlayerStart");
+            cityReady = true;
+        }
+
+        private static Bounds CalculateCityBounds(GameObject instance)
+        {
+            Bounds bounds = new Bounds(Vector3.zero, Vector3.zero);
+            bool initialized = false;
+            foreach (Renderer renderer in instance.GetComponentsInChildren<Renderer>(true))
+            {
+                if (!initialized) { bounds = renderer.bounds; initialized = true; }
+                else bounds.Encapsulate(renderer.bounds);
+            }
+            return initialized ? bounds : new Bounds(Vector3.zero, Vector3.one);
         }
 
         private bool ConfigureCityColliders(GameObject instance, bool importedSurfaces)
         {
+            int trackLayer = LayerMask.NameToLayer("Track");
+            if (importedSurfaces && trackLayer < 0)
+            {
+                Debug.LogError("Velocity Rush cannot configure imported city surfaces without a named Track layer.");
+                return false;
+            }
             foreach (Collider cityCollider in instance.GetComponentsInChildren<Collider>(true))
             {
-                bool groundOrRoad = IsGroundOrRoad(cityCollider.transform, instance.transform);
+                bool generated = CitySurfaceUtility.IsGeneratedSurfaceCollider(cityCollider);
+                bool groundOrRoad = generated || CitySurfaceUtility.IsGroundOrRoad(cityCollider.transform, instance.transform);
                 bool streetFurniture = IsStreetFurniture(cityCollider.transform, instance.transform);
-                // A ground/road/bridge box can fill the spawn with a solid volume. Replace it
-                // with the actual static mesh below; building colliders remain optional as authored.
-                // Vinish Street_* furniture is not the asphalt surface and is not meshed here.
+                // Imported surface colliders are rebuilt below. Building colliders remain optional
+                // as authored; fallback mode disables every imported surface collider.
                 cityCollider.enabled = !groundOrRoad && !streetFurniture && city.addCityColliders;
             }
             if (!importedSurfaces) return false;
 
             bool hasDrivableSurface = false;
+            bool requiresRegeneratedPrefabs = false;
             foreach (MeshFilter filter in instance.GetComponentsInChildren<MeshFilter>(true))
             {
-                if (filter.sharedMesh == null || !IsGroundOrRoad(filter.transform, instance.transform)) continue;
-                MeshCollider surface = filter.gameObject.GetComponent<MeshCollider>();
-                if (surface == null) surface = filter.gameObject.AddComponent<MeshCollider>();
-                surface.sharedMesh = filter.sharedMesh;
-                surface.convex = false;
-                surface.isTrigger = false;
-                // Water is visual only; other ground meshes can still support the car.
-                surface.enabled = !IsWaterSurface(filter);
-                bool drivable = IsDrivableSurface(filter, instance.transform);
-                if (drivable && !IsWaterSurface(filter)) hasDrivableSurface = true;
-                int trackLayer = LayerMask.NameToLayer("Track");
+                if (filter.sharedMesh == null || !CitySurfaceUtility.IsGroundOrRoad(filter.transform, instance.transform)) continue;
+                MeshRenderer renderer = filter.GetComponent<MeshRenderer>();
+                Material[] materials = renderer != null ? renderer.sharedMaterials : null;
+                bool waterOnly = CitySurfaceUtility.IsWaterSurface(filter);
+                if (trackLayer >= 0 && filter.gameObject.layer == trackLayer)
+                    filter.gameObject.layer = 0;
+
+                if (CitySurfaceUtility.HasGeneratedSurfaceColliders(filter))
+                {
+                    bool road = CitySurfaceUtility.IsRoadOrBridge(filter.transform, instance.transform);
+                    bool generatedDrivable = false;
+                    foreach (MeshCollider surface in filter.GetComponentsInChildren<MeshCollider>(true))
+                    {
+                        if (!CitySurfaceUtility.IsGeneratedSurfaceCollider(surface) ||
+                            surface.transform.parent != filter.transform) continue;
+                        int submesh = CitySurfaceUtility.GetGeneratedSubmeshIndex(surface);
+                        if (submesh < 0)
+                        {
+                            surface.enabled = false;
+                            requiresRegeneratedPrefabs = true;
+                            continue;
+                        }
+                        if (surface.sharedMesh == null)
+                        {
+                            surface.enabled = false;
+                            requiresRegeneratedPrefabs = true;
+                            continue;
+                        }
+                        Material material = materials != null && submesh < materials.Length ? materials[submesh] : null;
+                        bool water = CitySurfaceUtility.IsWaterMaterial(material);
+                        bool drivable = !water && CitySurfaceUtility.IsDrivableMaterial(material, road);
+                        surface.enabled = !water;
+                        surface.gameObject.layer = drivable && trackLayer >= 0 ? trackLayer : filter.gameObject.layer;
+                        if (drivable && surface.enabled) generatedDrivable = true;
+                    }
+                    if (generatedDrivable) hasDrivableSurface = true;
+                    else if (!waterOnly && CitySurfaceUtility.IsDrivableSurface(filter, instance.transform))
+                        requiresRegeneratedPrefabs = true;
+                    continue;
+                }
+
+                if (waterOnly) continue;
+                // A legacy clustered renderer cannot represent per-material layers or omit water
+                // triangles. Do not guess: ask the editor import to regenerate the city prefab.
+                if (materials != null && materials.Length > 1)
+                {
+                    requiresRegeneratedPrefabs = true;
+                    continue;
+                }
+
+                // Single-material legacy surfaces remain compatible with older generated prefabs.
+                MeshCollider legacySurface = filter.gameObject.GetComponent<MeshCollider>();
+                if (legacySurface == null) legacySurface = filter.gameObject.AddComponent<MeshCollider>();
+                legacySurface.sharedMesh = filter.sharedMesh;
+                legacySurface.convex = false;
+                legacySurface.isTrigger = false;
+                legacySurface.enabled = true;
+                bool legacyDrivable = CitySurfaceUtility.IsDrivableSurface(filter, instance.transform);
+                if (legacyDrivable) hasDrivableSurface = true;
                 if (trackLayer >= 0)
                 {
-                    if (drivable) filter.gameObject.layer = trackLayer;
+                    if (legacyDrivable) filter.gameObject.layer = trackLayer;
                     else if (filter.gameObject.layer == trackLayer) filter.gameObject.layer = 0;
                 }
             }
-            return hasDrivableSurface;
-        }
-
-        private static bool IsGroundOrRoad(Transform candidate, Transform cityRoot)
-        {
-            for (Transform current = candidate; current != null; current = current.parent)
-            {
-                string name = current.name;
-                if (name.StartsWith("Ground", System.StringComparison.OrdinalIgnoreCase) ||
-                    name.StartsWith("Road", System.StringComparison.OrdinalIgnoreCase) ||
-                    name.StartsWith("Bridge", System.StringComparison.OrdinalIgnoreCase) ||
-                    name.StartsWith("Highway", System.StringComparison.OrdinalIgnoreCase))
-                    return true;
-                if (current == cityRoot) break;
-            }
-            return false;
-        }
-
-        private static bool IsWaterSurface(MeshFilter filter)
-        {
-            MeshRenderer renderer = filter.GetComponent<MeshRenderer>();
-            if (renderer == null) return false;
-            Material[] materials = renderer.sharedMaterials;
-            if (materials == null) return false;
-            foreach (Material material in materials)
-                if (material != null && material.name.StartsWith("Water", System.StringComparison.OrdinalIgnoreCase)) return true;
-            return false;
-        }
-
-        private static bool IsDrivableSurface(MeshFilter filter, Transform root)
-        {
-            if (!IsGroundOrRoad(filter.transform, root)) return false;
-            MeshRenderer renderer = filter.GetComponent<MeshRenderer>();
-            if (renderer == null) return true;
-            Material[] materials = renderer.sharedMaterials;
-            if (materials == null || materials.Length == 0) return true;
-
-            bool bridgeOrHighway = HasNamedAncestor(filter.transform, root, "Bridge") ||
-                HasNamedAncestor(filter.transform, root, "Highway");
-            bool road = bridgeOrHighway || HasNamedAncestor(filter.transform, root, "Road");
-            bool hasRoadMaterial = false;
-            foreach (Material material in materials)
-            {
-                if (material == null) continue;
-                string name = material.name;
-                if (name.StartsWith("Water", System.StringComparison.OrdinalIgnoreCase)) return false;
-                if (name.StartsWith("Asphalt", System.StringComparison.OrdinalIgnoreCase) ||
-                    name.StartsWith("Paint", System.StringComparison.OrdinalIgnoreCase) ||
-                    name.StartsWith("Road", System.StringComparison.OrdinalIgnoreCase))
-                {
-                    hasRoadMaterial = true;
-                    continue;
-                }
-                // Do not mark a mixed-material Ground mesh as Track as a whole; that would
-                // include sidewalks, lawns, curbs, plazas and water in the route mask.
-                if (!road) return false;
-            }
-            return hasRoadMaterial || road;
-        }
-
-        private static bool HasNamedAncestor(Transform candidate, Transform root, string prefix)
-        {
-            for (Transform current = candidate; current != null; current = current.parent)
-            {
-                if (current.name.StartsWith(prefix, System.StringComparison.OrdinalIgnoreCase)) return true;
-                if (current == root) break;
-            }
-            return false;
+            if (requiresRegeneratedPrefabs)
+                Debug.LogWarning("Velocity Rush found a mixed-material city surface without generated collider meshes. " +
+                    "Run Velocity Rush > Import Repo Models & Create Game in Unity before Play Mode.");
+            return hasDrivableSurface && !requiresRegeneratedPrefabs;
         }
 
         private static bool IsStreetFurniture(Transform candidate, Transform root)
@@ -281,7 +308,7 @@ namespace VelocityRush.OpenWorld
             GameObject block = CreateBlock(root, "GameplayGround", new Vector3(0f, -.25f, 0f), new Vector3(size, .5f, size), ground);
             if (!createGameplayRoad)
             {
-                // Keep a collision-only floor when the player chose the imported city visuals.
+                // Keep a collision-only floor when visible gameplay road strips are disabled.
                 Renderer renderer = block.GetComponent<Renderer>();
                 if (renderer != null) renderer.enabled = false;
             }
@@ -321,14 +348,22 @@ namespace VelocityRush.OpenWorld
             return resolved;
         }
 
+        private float RouteSnapDistance()
+        {
+            float citySize = Mathf.Max(cityBounds.size.x, cityBounds.size.z);
+            return Mathf.Max(80f, citySize * .12f);
+        }
+
         private Vector3 ResolveSurfacePosition(Vector3 position)
         {
-            float heightOffset = Mathf.Max(.3f, position.y);
-            if (TryGetSurface(position, out Vector3 surface))
-                return new Vector3(surface.x, surface.y + heightOffset, surface.z);
+            // The returned Y is the actual collider hit. CarController.SnapToSurface performs
+            // the wheel-aware spawn clearance; no city-wide height correction is applied here.
+            if (roadGraph != null && roadGraph.TryResolve(position, RouteSnapDistance(), out Vector3 graphSurface))
+                return graphSurface;
+            if (TryGetSurface(position, out Vector3 surface)) return surface;
 
-            // Authored rectangular routes can cross a gap or a building in a repo city. Search
-            // nearby road/ground samples rather than spawning in empty space or on a rooftop.
+            // Primitive fallback scenes do not have a road graph. Search nearby ground samples
+            // rather than spawning in empty space or on a rooftop.
             float searchRadius = Mathf.Clamp(Mathf.Max(60f, city.worldSize) * .08f, 8f, 32f);
             float bestDistance = float.MaxValue;
             Vector3 best = position;
@@ -345,9 +380,18 @@ namespace VelocityRush.OpenWorld
                     float distanceSquared = dx * dx + dz * dz;
                     if (distanceSquared >= bestDistance) continue;
                     bestDistance = distanceSquared;
-                    best = new Vector3(surface.x, surface.y + heightOffset, surface.z);
+                    best = surface;
                 }
                 if (bestDistance < float.MaxValue) break;
+            }
+            if (bestDistance == float.MaxValue && !primitiveCityFallback)
+            {
+                // A preserved city transform may be centered away from the old gameplay hints.
+                // Build the graph only in this exceptional case, then choose a real road sample.
+                EnsureRoadGraph();
+                float allCityDistance = Mathf.Max(cityBounds.size.x, cityBounds.size.z) * 2f + 1f;
+                if (roadGraph != null && roadGraph.TryResolve(position, allCityDistance, out Vector3 citySurface))
+                    return citySurface;
             }
             if (bestDistance == float.MaxValue)
                 Debug.LogWarning("Velocity Rush could not find a Track surface near " + city.id +
@@ -355,14 +399,66 @@ namespace VelocityRush.OpenWorld
             return best;
         }
 
+        private void EnsureRoadGraph()
+        {
+            if (roadGraphAttempted || primitiveCityFallback) return;
+            roadGraphAttempted = true;
+            float spacing = Mathf.Clamp(city.roadWidth * .75f, 6f, 12f);
+            roadGraph = OpenWorldRoadGraph.Build(cityBounds, spacing, TryGetSurface);
+            if (roadGraph == null || roadGraph.Count == 0)
+                Debug.LogWarning("Velocity Rush could not sample a road graph for '" + city.id +
+                    "'. Mission/race routes require valid imported road colliders.");
+        }
+
+        private bool TryResolveRoute(IList<Vector3> hints, bool closed, out Vector3[] positions, out string error)
+        {
+            positions = null;
+            error = string.Empty;
+            if (!primitiveCityFallback) EnsureRoadGraph();
+            if (roadGraph == null)
+            {
+                if (!primitiveCityFallback)
+                {
+                    error = "The imported road graph is unavailable; regenerate the city colliders before starting a route.";
+                    return false;
+                }
+                Vector3[] routeHints = hints == null ? new Vector3[0] : new List<Vector3>(hints).ToArray();
+                positions = ResolveSurfacePositions(routeHints);
+                if (positions == null || positions.Length == 0)
+                {
+                    error = "No route hints were supplied.";
+                    return false;
+                }
+                return true;
+            }
+            return roadGraph.TryBuildRoute(hints, closed, RouteSnapDistance(), out positions, out error);
+        }
+
+        private bool TryResolvePosition(Vector3 position, out Vector3 resolved)
+        {
+            // Prefer the exact saved hit so reset does not move a valid spawn to a nearby grid node.
+            if (TryGetSurface(position, out resolved)) return true;
+            if (roadGraph != null && roadGraph.TryResolve(position, RouteSnapDistance(), out resolved)) return true;
+            return false;
+        }
+
         private bool TryGetSurface(Vector3 position, out Vector3 surface)
         {
             surface = Vector3.zero;
             int trackLayer = LayerMask.NameToLayer("Track");
             int surfaceMask = trackLayer >= 0 ? 1 << trackLayer : Physics.DefaultRaycastLayers;
-            float originY = Mathf.Max(200f, position.y + 100f);
+            // Start above every imported renderer, not at a fixed gameplay height. Los Angeles
+            // has geometry above 300 units; a fixed 200-unit origin can miss a roof and accept
+            // an asphalt sample underneath a building. Include the query's explicit height too,
+            // since road-graph samples are built from bounds.max.y.
+            float originY = primitiveCityFallback
+                ? Mathf.Max(200f, position.y + 100f)
+                : Mathf.Max(cityBounds.max.y + 25f, position.y + 100f);
+            float bottomY = primitiveCityFallback
+                ? Mathf.Min(-100f, position.y - 100f)
+                : Mathf.Min(cityBounds.min.y - 100f, position.y - 100f);
             Vector3 origin = new Vector3(position.x, originY, position.z);
-            float rayDistance = originY + 100f;
+            float rayDistance = Mathf.Max(1f, originY - bottomY);
             if (!Physics.Raycast(origin, Vector3.down, out RaycastHit surfaceHit, rayDistance,
                     surfaceMask, QueryTriggerInteraction.Ignore)) return false;
             surface = surfaceHit.point;
@@ -411,11 +507,16 @@ namespace VelocityRush.OpenWorld
             missionActive = true;
             nextMissionCheckpoint = 0;
             elapsedSeconds = 0f;
-            Vector3[] positions = city.missionPositions;
-            if (positions == null || positions.Length == 0)
-                positions = CreateDefaultMissionPositions();
-            positions = ResolveSurfacePositions(positions);
-            if (positions.Length < 2)
+            Vector3[] hints = city.missionPositions;
+            if (hints == null || hints.Length == 0) hints = CreateDefaultMissionPositions();
+            if (!TryResolveRoute(hints, false, out Vector3[] positions, out string routeError))
+            {
+                Debug.LogError("Velocity Rush could not create a mission route for '" + city.id + "': " + routeError);
+                missionActive = false;
+                return;
+            }
+            if (!string.IsNullOrEmpty(routeError)) Debug.LogWarning(routeError);
+            if (positions == null || positions.Length < 2)
             {
                 Debug.LogError("Velocity Rush mission needs at least two checkpoint positions.");
                 missionActive = false;
@@ -429,7 +530,7 @@ namespace VelocityRush.OpenWorld
                 GameObject marker = GameObject.CreatePrimitive(PrimitiveType.Cube);
                 marker.name = "MissionCheckpoint_" + i;
                 marker.transform.SetParent(root.transform, false);
-                marker.transform.localPosition = positions[i] + Vector3.up * 1.5f;
+                marker.transform.position = positions[i] + Vector3.up * 1.5f;
                 marker.transform.localScale = Vector3.one * 3f;
                 Collider trigger = marker.GetComponent<Collider>();
                 trigger.isTrigger = true;
@@ -464,7 +565,17 @@ namespace VelocityRush.OpenWorld
         {
             Vector3[] authoredPositions = city.raceWaypoints;
             if (authoredPositions == null || authoredPositions.Length < 4) authoredPositions = CreateDefaultRacePositions();
-            Vector3[] positions = ResolveSurfacePositions(authoredPositions);
+            if (!TryResolveRoute(authoredPositions, true, out Vector3[] positions, out string routeError))
+            {
+                Debug.LogError("Velocity Rush could not create an open-world race route for '" + city.id + "': " + routeError);
+                return;
+            }
+            if (!string.IsNullOrEmpty(routeError)) Debug.LogWarning(routeError);
+            if (positions == null || positions.Length < 3)
+            {
+                Debug.LogError("Velocity Rush open-world race needs at least three road waypoints.");
+                return;
+            }
             GameObject root = new GameObject("OpenWorldRace");
             root.transform.SetParent(transform, false);
             Transform[] route = new Transform[positions.Length];
@@ -476,15 +587,17 @@ namespace VelocityRush.OpenWorld
             forward = forward.normalized;
             if (forward.sqrMagnitude < .01f) forward = Vector3.forward;
             Quaternion rotation = Quaternion.LookRotation(forward, Vector3.up);
-            Vector3 playerStart = ResolveSurfacePosition(authoredPositions[0] + Vector3.up * .7f);
-            Transform start = CreateSpawn(root.transform, playerStart, rotation, "PlayerStart");
+            Transform start = CreateSpawn(root.transform, positions[0], rotation, "PlayerStart");
+            playerSpawn = start;
             Transform[] opponentStarts = new Transform[5];
             Vector3 right = Vector3.Cross(Vector3.up, forward).normalized;
             for (int i = 0; i < opponentStarts.Length; i++)
             {
                 Vector3 offset = -forward * (i + 1) * 4f + right * ((i % 2 == 0 ? -1f : 1f) * 2f);
-                Vector3 desired = authoredPositions[0] + offset + Vector3.up * .7f;
-                opponentStarts[i] = CreateSpawn(root.transform, ResolveSurfacePosition(desired), rotation,
+                Vector3 desired = positions[0] + offset;
+                if (!TryResolvePosition(desired, out Vector3 opponentPosition))
+                    opponentPosition = positions[(i + 1) % positions.Length];
+                opponentStarts[i] = CreateSpawn(root.transform, opponentPosition, rotation,
                     "OpponentStart_" + i);
             }
 
@@ -528,8 +641,10 @@ namespace VelocityRush.OpenWorld
         {
             GameObject spawn = new GameObject(name);
             spawn.transform.SetParent(root, false);
-            spawn.transform.localPosition = position;
-            spawn.transform.localRotation = rotation;
+            // Surface samples and renderer bounds are world-space; keep them world-space even
+            // when the OpenWorldManager itself has a non-identity transform.
+            spawn.transform.position = position;
+            spawn.transform.rotation = rotation;
             return spawn.transform;
         }
 
@@ -541,8 +656,18 @@ namespace VelocityRush.OpenWorld
                 player.Body.velocity = Vector3.zero;
                 player.Body.angularVelocity = Vector3.zero;
             }
-            // Use the same wheel-aware surface pose as initial player/AI spawning.
-            player.SnapToSurface(playerSpawn.position, playerSpawn.rotation);
+            // Use the same wheel-aware surface pose as initial player/AI spawning. Re-resolve
+            // the hit so a reset cannot silently place the car at an unresolved height.
+            if (!TryResolvePosition(playerSpawn.position, out Vector3 resetPosition))
+            {
+                Debug.LogError("Velocity Rush could not resolve a road surface for reset in '" + city.id + "'.");
+                return;
+            }
+            if (!player.SnapToSurface(resetPosition, playerSpawn.rotation))
+            {
+                Debug.LogError("Velocity Rush could not snap the player to the imported road during reset in '" + city.id + "'.");
+                return;
+            }
             player.RepairFully();
         }
     }

@@ -6,6 +6,7 @@ using UnityEditor;
 using UnityEngine;
 using VelocityRush.Cars;
 using VelocityRush.Data;
+using VelocityRush.OpenWorld;
 using VelocityRush.Polish;
 
 namespace VelocityRush.EditorTools
@@ -22,6 +23,7 @@ namespace VelocityRush.EditorTools
         private const string CitySource = VinishRoot + "/Cities";
         private const string CarOutput = "Assets/Resources/Models/Cars";
         private const string CityOutput = "Assets/Resources/Models/Cities";
+        private const string CityCollisionOutput = CityOutput + "/Colliders";
         private const string OpenWorldData = "Assets/Resources/Data/OpenWorld";
         private const float CityWorldSize = 360f;
         private const float WheelSuspensionDistance = .18f;
@@ -292,18 +294,14 @@ namespace VelocityRush.EditorTools
 
         private static GameObject CreateCityPrefab(GameObject source, string id, string prefabPath)
         {
-            bool fullCity = id == "midtown-manhattan" || id == "downtown-los-angeles" || id == "brickell-miami";
             GameObject root = new GameObject("City_" + id);
             GameObject visual = UnityEngine.Object.Instantiate(source);
             visual.name = "RepoCityVisual";
             visual.transform.SetParent(root.transform, false);
-            if (fullCity)
-            {
-                visual.transform.localPosition = Vector3.zero;
-                visual.transform.localRotation = Quaternion.identity;
-                visual.transform.localScale = Vector3.one;
-            }
 
+            // Preserve the imported root and child transforms exactly. The gameplay spawn and
+            // route layout is authored separately and resolved against the resulting colliders;
+            // recentering or scaling the art here would detach it from the authored city layout.
             Bounds bounds = CalculateBounds(visual.transform);
             float largestHorizontal = Mathf.Max(bounds.size.x, bounds.size.z);
             if (largestHorizontal < .01f)
@@ -312,19 +310,79 @@ namespace VelocityRush.EditorTools
                 UnityEngine.Object.DestroyImmediate(root);
                 return null;
             }
-            // Full scenes get a common playable size. Separate pieces retain their authored
-            // transform and scale so their relative placement can be authored later.
-            if (fullCity)
-            {
-                visual.transform.localScale = Vector3.one * (CityWorldSize / largestHorizontal);
-                bounds = CalculateBounds(visual.transform);
-                visual.transform.localPosition = new Vector3(-bounds.center.x, -bounds.min.y, -bounds.center.z);
-            }
-            AddApproximateCityColliders(visual);
 
-            GameObject prefab = PrefabUtility.SaveAsPrefabAsset(root, prefabPath);
+            Vector3 expectedVisualPosition = visual.transform.localPosition;
+            Quaternion expectedVisualRotation = visual.transform.localRotation;
+            Vector3 expectedVisualScale = visual.transform.localScale;
+            List<Mesh> collisionMeshes = new List<Mesh>();
+            GameObject prefab;
+            try
+            {
+                AddApproximateCityColliders(visual, collisionMeshes);
+                // Collision meshes are native assets referenced by the prefab. Do not rely on
+                // procedural prefab subassets, which can lose their references after reimport.
+                SaveCollisionMeshes(id, collisionMeshes);
+                prefab = PrefabUtility.SaveAsPrefabAsset(root, prefabPath);
+                if (prefab == null) throw new InvalidOperationException("Unity did not save the city prefab: " + prefabPath);
+                PrefabUtility.SavePrefabAsset(prefab);
+                EditorUtility.SetDirty(prefab);
+                AssetDatabase.SaveAssets();
+                AssetDatabase.ImportAsset(prefabPath, ImportAssetOptions.ForceSynchronousImport);
+                GameObject reloadedPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(prefabPath);
+                ValidateCityPrefab(reloadedPrefab, collisionMeshes, expectedVisualPosition,
+                    expectedVisualRotation, expectedVisualScale);
+                prefab = reloadedPrefab;
+            }
+            catch (Exception exception)
+            {
+                foreach (Mesh mesh in collisionMeshes)
+                    if (mesh != null && !AssetDatabase.Contains(mesh)) UnityEngine.Object.DestroyImmediate(mesh);
+                Debug.LogError("Velocity Rush could not create city prefab '" + id + "': " + exception.Message);
+                UnityEngine.Object.DestroyImmediate(root);
+                return null;
+            }
             UnityEngine.Object.DestroyImmediate(root);
             return prefab;
+        }
+
+        private static void SaveCollisionMeshes(string id, List<Mesh> collisionMeshes)
+        {
+            string folder = CityCollisionOutput + "/" + SafeName(id);
+            EnsureFolder(folder);
+            foreach (Mesh mesh in collisionMeshes)
+            {
+                if (mesh == null) continue;
+                string path = folder + "/" + SafeName(mesh.name) + ".asset";
+                // CreateAsset overwrites the prior generated mesh at the same stable path.
+                // The MeshCollider already references this object, now persisted as an asset.
+                AssetDatabase.CreateAsset(mesh, path);
+                if (AssetDatabase.GetAssetPath(mesh) != path)
+                    throw new InvalidOperationException("Could not persist city collision mesh: " + path);
+            }
+            AssetDatabase.SaveAssets();
+        }
+
+        private static void ValidateCityPrefab(GameObject prefab, List<Mesh> collisionMeshes,
+            Vector3 expectedPosition, Quaternion expectedRotation, Vector3 expectedScale)
+        {
+            if (prefab == null) throw new InvalidOperationException("The saved city prefab could not be reloaded.");
+            Transform visualRoot = prefab.transform.Find("RepoCityVisual");
+            if (visualRoot == null) throw new InvalidOperationException("The saved city prefab lost RepoCityVisual.");
+            if (Vector3.Distance(visualRoot.localPosition, expectedPosition) > .0001f ||
+                Quaternion.Angle(visualRoot.localRotation, expectedRotation) > .01f ||
+                Vector3.Distance(visualRoot.localScale, expectedScale) > .0001f)
+                throw new InvalidOperationException("The saved city prefab changed the imported visual root transform.");
+            int generatedColliders = 0;
+            foreach (MeshCollider collider in prefab.GetComponentsInChildren<MeshCollider>(true))
+            {
+                if (!CitySurfaceUtility.IsGeneratedSurfaceCollider(collider)) continue;
+                generatedColliders++;
+                if (collider.sharedMesh == null || string.IsNullOrEmpty(AssetDatabase.GetAssetPath(collider.sharedMesh)))
+                    throw new InvalidOperationException("A generated city collider lost its mesh reference: " + collider.name);
+            }
+            if (generatedColliders != collisionMeshes.Count)
+                throw new InvalidOperationException("The saved city prefab has " + generatedColliders +
+                    " generated colliders; expected " + collisionMeshes.Count + ".");
         }
 
         private static void CreateWheel(Transform parent, string name, Vector3 position, float radius)
@@ -369,39 +427,34 @@ namespace VelocityRush.EditorTools
                 UnityEngine.Object.DestroyImmediate(collider);
         }
 
-        private static void AddApproximateCityColliders(GameObject root)
+        private static void AddApproximateCityColliders(GameObject root, List<Mesh> collisionMeshes)
         {
-            // A box around a ground/road/bridge mesh is a solid volume, not a road surface. Use
-            // the actual static mesh for those surfaces and reserve boxes for buildings/obstacles.
-            // Vinish Street_* nodes contain street furniture, not the asphalt road mesh; do not
-            // turn their combined bounds into one giant box. Remove imported surface colliders too.
+            // A box around a ground/road/bridge mesh is a solid volume, not a road surface. Replace
+            // imported surface colliders with material-specific collision meshes and reserve boxes
+            // for buildings/obstacles. Street furniture is not the asphalt surface.
             foreach (Collider collider in root.GetComponentsInChildren<Collider>(true))
-                if (IsGroundOrRoad(collider.transform, root.transform) ||
+                if (CitySurfaceUtility.IsGroundOrRoad(collider.transform, root.transform) ||
                     IsStreetFurniture(collider.transform, root.transform))
                     UnityEngine.Object.DestroyImmediate(collider);
 
+            int trackLayer = LayerMask.NameToLayer("Track");
+            if (trackLayer < 0)
+                throw new InvalidOperationException("Velocity Rush needs a named Track layer before importing city surfaces.");
             HashSet<GameObject> processed = new HashSet<GameObject>();
             foreach (MeshFilter filter in root.GetComponentsInChildren<MeshFilter>(true))
             {
                 if (filter.sharedMesh == null || processed.Contains(filter.gameObject)) continue;
                 processed.Add(filter.gameObject);
                 if (IsStreetFurniture(filter.transform, root.transform)) continue;
-                if (IsGroundOrRoad(filter.transform, root.transform))
+                if (CitySurfaceUtility.IsGroundOrRoad(filter.transform, root.transform))
                 {
-                    MeshCollider surface = filter.gameObject.GetComponent<MeshCollider>();
-                    if (surface == null) surface = filter.gameObject.AddComponent<MeshCollider>();
-                    surface.sharedMesh = filter.sharedMesh;
-                    surface.convex = false;
-                    surface.isTrigger = false;
-                    // Water is visual only; other ground meshes can still support the car.
-                    surface.enabled = !IsWaterSurface(filter);
-                    bool drivable = IsDrivableSurface(filter, root.transform);
-                    int trackLayer = LayerMask.NameToLayer("Track");
-                    if (trackLayer >= 0)
-                    {
-                        if (drivable) filter.gameObject.layer = trackLayer;
-                        else if (filter.gameObject.layer == trackLayer) filter.gameObject.layer = 0;
-                    }
+                    // Never put the visual renderer's whole mixed-material mesh on Track. The
+                    // factory creates one collider per submesh, with water omitted.
+                    foreach (Collider collider in filter.gameObject.GetComponents<Collider>())
+                        UnityEngine.Object.DestroyImmediate(collider);
+                    if (trackLayer >= 0 && filter.gameObject.layer == trackLayer)
+                        filter.gameObject.layer = 0;
+                    collisionMeshes.AddRange(CitySurfaceColliderFactory.Create(filter, root.transform, trackLayer));
                     continue;
                 }
                 if (filter.gameObject.GetComponent<Collider>() != null) continue;
@@ -409,73 +462,6 @@ namespace VelocityRush.EditorTools
                 collider.center = filter.sharedMesh.bounds.center;
                 collider.size = filter.sharedMesh.bounds.size;
             }
-        }
-
-        private static bool IsGroundOrRoad(Transform candidate, Transform root)
-        {
-            for (Transform current = candidate; current != null; current = current.parent)
-            {
-                string name = current.name;
-                if (name.StartsWith("Ground", System.StringComparison.OrdinalIgnoreCase) ||
-                    name.StartsWith("Road", System.StringComparison.OrdinalIgnoreCase) ||
-                    name.StartsWith("Bridge", System.StringComparison.OrdinalIgnoreCase) ||
-                    name.StartsWith("Highway", System.StringComparison.OrdinalIgnoreCase))
-                    return true;
-                if (current == root) break;
-            }
-            return false;
-        }
-
-        private static bool IsWaterSurface(MeshFilter filter)
-        {
-            MeshRenderer renderer = filter.GetComponent<MeshRenderer>();
-            if (renderer == null) return false;
-            Material[] materials = renderer.sharedMaterials;
-            if (materials == null) return false;
-            foreach (Material material in materials)
-                if (material != null && material.name.StartsWith("Water", System.StringComparison.OrdinalIgnoreCase)) return true;
-            return false;
-        }
-
-        private static bool IsDrivableSurface(MeshFilter filter, Transform root)
-        {
-            if (!IsGroundOrRoad(filter.transform, root)) return false;
-            MeshRenderer renderer = filter.GetComponent<MeshRenderer>();
-            if (renderer == null) return true;
-            Material[] materials = renderer.sharedMaterials;
-            if (materials == null || materials.Length == 0) return true;
-
-            bool bridgeOrHighway = HasNamedAncestor(filter.transform, root, "Bridge") ||
-                HasNamedAncestor(filter.transform, root, "Highway");
-            bool road = bridgeOrHighway || HasNamedAncestor(filter.transform, root, "Road");
-            bool hasRoadMaterial = false;
-            foreach (Material material in materials)
-            {
-                if (material == null) continue;
-                string name = material.name;
-                if (name.StartsWith("Water", System.StringComparison.OrdinalIgnoreCase)) return false;
-                if (name.StartsWith("Asphalt", System.StringComparison.OrdinalIgnoreCase) ||
-                    name.StartsWith("Paint", System.StringComparison.OrdinalIgnoreCase) ||
-                    name.StartsWith("Road", System.StringComparison.OrdinalIgnoreCase))
-                {
-                    hasRoadMaterial = true;
-                    continue;
-                }
-                // A multi-material Ground mesh cannot be put on Track as a whole: that would
-                // also make its sidewalks, lawns, curbs, plazas and water routable.
-                if (!road) return false;
-            }
-            return hasRoadMaterial || road;
-        }
-
-        private static bool HasNamedAncestor(Transform candidate, Transform root, string prefix)
-        {
-            for (Transform current = candidate; current != null; current = current.parent)
-            {
-                if (current.name.StartsWith(prefix, System.StringComparison.OrdinalIgnoreCase)) return true;
-                if (current == root) break;
-            }
-            return false;
         }
 
         private static bool IsStreetFurniture(Transform candidate, Transform root)
@@ -558,7 +544,8 @@ namespace VelocityRush.EditorTools
 
                 string path = OpenWorldData + "/OpenWorld_" + ids[i] + ".asset";
                 OpenWorldDefinition definition = AssetDatabase.LoadAssetAtPath<OpenWorldDefinition>(path);
-                if (definition == null)
+                bool isNewDefinition = definition == null;
+                if (isNewDefinition)
                 {
                     definition = ScriptableObject.CreateInstance<OpenWorldDefinition>();
                     AssetDatabase.CreateAsset(definition, path);
@@ -566,15 +553,23 @@ namespace VelocityRush.EditorTools
                 definition.id = ids[i];
                 definition.displayName = names[i];
                 definition.cityModel = selected == null ? null : selected.Prefab;
-                definition.worldSize = CityWorldSize;
-                definition.roadWidth = 14f;
-                definition.spawnPosition = new Vector3(0f, 1f, -CityWorldSize * .3f);
-                definition.spawnEuler = new Vector3(0f, 90f, 0f);
-                definition.addCityColliders = true;
-                definition.raceWaypoints = CreateRacePositions(CityWorldSize);
-                definition.missionPositions = CreateMissionPositions(CityWorldSize);
-                definition.raceLaps = 1;
-                definition.missionCheckpointCount = 5;
+                if (isNewDefinition)
+                {
+                    definition.worldSize = CityWorldSize;
+                    definition.roadWidth = 14f;
+                    definition.spawnPosition = new Vector3(0f, 1f, -CityWorldSize * .3f);
+                    definition.spawnEuler = new Vector3(0f, 90f, 0f);
+                    definition.addCityColliders = true;
+                    definition.raceLaps = 1;
+                    definition.missionCheckpointCount = 5;
+                }
+                // Keep authored spawn/route/settings on an existing definition. Only fill missing
+                // hints; OpenWorldManager resolves them against the actual imported road graph.
+                float hintSize = Mathf.Max(60f, definition.worldSize);
+                if (definition.raceWaypoints == null || definition.raceWaypoints.Length < 4)
+                    definition.raceWaypoints = CreateRacePositions(hintSize);
+                if (definition.missionPositions == null || definition.missionPositions.Length == 0)
+                    definition.missionPositions = CreateMissionPositions(hintSize);
                 EditorUtility.SetDirty(definition);
                 result[i] = definition;
             }
@@ -665,7 +660,7 @@ namespace VelocityRush.EditorTools
         private static string SafeName(string value)
         {
             foreach (char invalid in Path.GetInvalidFileNameChars()) value = value.Replace(invalid, '_');
-            return value.Replace(' ', '_');
+            return value.Replace('/', '_').Replace('\\', '_').Replace(':', '_').Replace(' ', '_');
         }
         private static string FriendlyName(string value) => value.Replace('-', ' ').Replace('_', ' ');
 

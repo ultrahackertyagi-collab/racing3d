@@ -81,7 +81,7 @@ Shader "VelocityRush/SplatMapping"
                 float2 uv : TEXCOORD0;
                 float3 positionWS : TEXCOORD1;
                 float3 normalWS : TEXCOORD2;
-                UNITY_FOG_COORDS(3)
+                float fogCoord : TEXCOORD3;
             };
 
             Varyings Vert(Attributes input)
@@ -92,7 +92,7 @@ Shader "VelocityRush/SplatMapping"
                 output.uv = input.uv;
                 output.positionWS = positionWS;
                 output.normalWS = TransformObjectToWorldNormal(input.normalOS);
-                UNITY_TRANSFER_FOG(output, output.positionCS);
+                output.fogCoord = ComputeFogFactor(output.positionCS.z);
                 return output;
             }
 
@@ -144,7 +144,7 @@ Shader "VelocityRush/SplatMapping"
                 half specular = pow(saturate(dot(normalWS, halfDir)), max(4.0, _Smoothness * 128.0));
                 half3 lighting = mainLight.color * mainLight.distanceAttenuation * diffuse + half3(0.18, 0.18, 0.18);
                 half3 color = baseColor * lighting + mainLight.color * specular * (0.15 + _Metallic * 0.35);
-                UNITY_APPLY_FOG(input.fogCoord, color);
+                color = MixFog(color, input.fogCoord);
                 return half4(color, 1.0);
             }
             ENDHLSL

@@ -4,7 +4,6 @@
 TagManager:
   serializedVersion: 3
   tags:
-  - Player
   - AI
   - Collectible
   - Checkpoint
@@ -13,8 +12,11 @@ TagManager:
   - Default
   - TransparentFX
   - Ignore Raycast
+  - 
   - Water
   - UI
+  - 
+  - 
   - Player
   - AI
   - Track
@@ -23,10 +25,6 @@ TagManager:
   - Wheel
   - Minimap
   - PostProcessing
-  - 
-  - 
-  - 
-  - 
   - 
   - 
   - 

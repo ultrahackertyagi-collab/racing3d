@@ -63,7 +63,7 @@ Shader "VelocityRush/Water"
                 float4 positionCS : SV_POSITION;
                 float3 positionWS : TEXCOORD0;
                 float3 normalWS : TEXCOORD1;
-                UNITY_FOG_COORDS(2)
+                float fogCoord : TEXCOORD2;
             };
 
             Varyings Vert(Attributes input)
@@ -75,7 +75,7 @@ Shader "VelocityRush/Water"
                 output.positionCS = TransformWorldToHClip(positionWS);
                 output.positionWS = positionWS;
                 output.normalWS = TransformObjectToWorldNormal(input.normalOS);
-                UNITY_TRANSFER_FOG(output, output.positionCS);
+                output.fogCoord = ComputeFogFactor(output.positionCS.z);
                 return output;
             }
 
@@ -99,7 +99,7 @@ Shader "VelocityRush/Water"
                 float foam = smoothstep(0.68, 0.92, broadNoise * 0.65 + detailNoise * 0.35) * _FoamAmount;
                 color = lerp(color, _FoamColor.rgb, foam);
                 half alpha = saturate(_Transparency + fresnel * 0.35 + foam * 0.5);
-                UNITY_APPLY_FOG(input.fogCoord, color);
+                color = MixFog(color, input.fogCoord);
                 return half4(color, alpha);
             }
             ENDHLSL

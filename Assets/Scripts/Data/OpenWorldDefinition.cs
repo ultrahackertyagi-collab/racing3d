@@ -22,9 +22,9 @@ namespace VelocityRush.Data
         [Min(4f)] public float roadWidth = 14f;
         public bool addCityColliders = true;
 
-        [Tooltip("Optional authored mission positions. Empty uses the generated city route.")]
+        [Tooltip("Optional route hints. Empty uses road-connected mission checkpoints sampled from the imported colliders.")]
         public Vector3[] missionPositions = new Vector3[0];
-        [Tooltip("Optional closed race route. Empty uses a rectangular route around the city.")]
+        [Tooltip("Optional closed race-route hints. Empty uses a road-connected cycle sampled from the imported colliders.")]
         public Vector3[] raceWaypoints = new Vector3[0];
         [Min(1)] public int raceLaps = 1;
         [Min(2)] public int missionCheckpointCount = 5;

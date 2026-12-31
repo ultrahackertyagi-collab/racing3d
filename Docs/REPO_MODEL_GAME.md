@@ -59,11 +59,13 @@ The earlier VM report was **169 direct GLBs OK, 0 failed**, but that is not proo
    - The command first creates the existing prototype/menu/race systems.
    - It validates GLB/FBX headers, imports supported files under `Assets/ThirdParty`, and creates car/city prefabs under `Assets/Resources/Models`.
    - It creates `Assets/Resources/Data/OpenWorld` definitions and `Assets/Scenes/OpenWorld.unity`, then adds that scene to Build Settings.
-   - Re-run this command after changing the importer or wheel/collider setup. Existing generated car and city prefabs are not automatically rewritten; inspect the regenerated prefabs before playing.
+   - Re-run this command after changing the importer or wheel/collider setup. Generated car/city prefabs and collision mesh assets are refreshed; existing scene creation uses the overwrite guard, so inspect the active scene and regenerated prefabs before playing.
    - If binary cars or any of the three full-city GLBs are absent, it stops with an error instead of silently generating a primitive replacement or substituting another city.
 5. Open `Assets/Scenes/MainMenu.unity`, press **Play**, then choose **OPEN WORLD**, a city, and one of **FREE DRIVE**, **MISSION**, or **OPEN WORLD RACE**.
 
-The city importer uses the actual ground/road mesh colliders instead of solid ground bounding boxes. Vinish `Street_*` furniture is not treated as a road. Asphalt/paint surfaces are placed on `Track` for spawn/route raycasts; sidewalks, lawns, curbs, plazas and other ground meshes remain physical support where appropriate, and water is visual-only. If no usable imported road surface is found, the manager logs a warning and uses the primitive fallback.
+The city importer uses the actual ground/road mesh geometry instead of solid ground bounding boxes. During import it creates collider-only meshes for each surface submesh and saves them as native mesh assets referenced by the city prefab; the visual hierarchy and authored transforms are preserved. Asphalt/paint and recognized structural bridge deck materials are placed on `Track` for spawn/route raycasts. Sidewalks, lawns, curbs, plazas, railings and other ground submeshes remain physical support on their own layers, while water submeshes have no collider. A mixed-material glTF renderer is therefore never assigned `Track` as a whole. Vinish `Street_*` furniture is not treated as a road. Re-run the importer after changing this setup so existing city prefabs are regenerated; an older mixed-material prefab is rejected for regeneration instead of being guessed at. Imported-art sessions do **not** silently add a flat floor when their road colliders are invalid. Only an explicitly selected primitive/missing-model fallback uses the old gameplay floor and road strips.
+
+Spawn and route heights come from Unity physics hits on those colliders. Mission and race hints are connected through a sampled road graph; if the authored hints are disconnected, the manager uses a road-connected cycle and logs a warning. It does not subtract a probe height or apply a city-wide height offset. Raycasts start above the complete imported renderer bounds so tall buildings cannot be skipped. A named `Track` layer is required; missing layers or missing/invalid generated collision references are errors, not reasons to substitute a primitive floor. Keep exactly 32 layer slots and Unity's built-in `Water` (4) and `UI` (5) positions; `Player` is a built-in tag and must not be duplicated in the custom tag list. Existing authored spawn, route and gameplay settings are preserved when the importer refreshes a city definition.
 
 Generated prefabs, scenes and data are local Unity products. Do not commit them
 accidentally; source model binaries are intentionally tracked directly under
@@ -100,12 +102,15 @@ repository's secret settings, never in chat or source files.
 
 ## 5. Required Play Mode validation
 
+Use the already-open Unity **2022.3.62f3** editor for these checks. After the importer finishes and scripts compile, start the desired city/mode in Play Mode. From **Velocity Rush → Validate Open World (current Play Mode city)**, the editor-only runner checks real wheel contacts for the player and every spawned AI car, applies input through the existing `InputManager`, drives the player, invokes the manager's reset path, and raycasts every Mission/Race route point against `Track` colliders. Repeat for Manhattan, Los Angeles and Miami, and run both Free Drive and a route mode. The runner reports failures in the Console; it is not a substitute for inspecting the drive visually.
+
 - [ ] Console has no script/import errors; the selected car is the imported repo model, not the primitive prototype.
 - [ ] Car forward direction matches `CarController` local +Z. If it drives backward, correct the imported visual yaw and wheel positions before tuning physics.
 - [ ] Four wheels touch the road, steering/nitro/brake work, and AI cars follow the route without falling through the map.
 - [ ] Player and every AI grid slot start at road height in Manhattan, Los Angeles and Miami; falling and resetting returns the player to the same surface pose without a second height offset.
 - [ ] Each city loads its own full-city model. Missing models produce a visible warning; no other city is silently substituted.
-- [ ] City/road colliders keep the car on the drivable surface. Asphalt is routable, sidewalks/water are not mistaken for road, and approximate building box colliders are only a starting point; tune them for the actual GLB bounds.
+- [ ] City/road colliders keep the car on the drivable surface. Asphalt is routable, sidewalks/railings/water are not mistaken for road, and approximate building box colliders are only a starting point; tune them for the actual GLB bounds.
+- [ ] Every generated collision mesh survives a prefab reload with a non-null asset reference; no imported-art session silently receives a primitive floor.
 - [ ] Free Drive can drive and reset after falling; Mission advances only in checkpoint order and awards the result once.
 - [ ] Open World Race starts the countdown, records laps/checkpoints in order, spawns AI, and shows the result panel.
 - [ ] MainMenu → Garage → existing Quick Race/Campaign/Time Trial/Endless still work after the importer replaces car prefabs.
