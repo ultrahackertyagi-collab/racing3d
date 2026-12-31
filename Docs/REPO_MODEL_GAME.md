@@ -59,8 +59,11 @@ The earlier VM report was **169 direct GLBs OK, 0 failed**, but that is not proo
    - The command first creates the existing prototype/menu/race systems.
    - It validates GLB/FBX headers, imports supported files under `Assets/ThirdParty`, and creates car/city prefabs under `Assets/Resources/Models`.
    - It creates `Assets/Resources/Data/OpenWorld` definitions and `Assets/Scenes/OpenWorld.unity`, then adds that scene to Build Settings.
+   - Re-run this command after changing the importer or wheel/collider setup. Existing generated car and city prefabs are not automatically rewritten; inspect the regenerated prefabs before playing.
    - If binary cars or any of the three full-city GLBs are absent, it stops with an error instead of silently generating a primitive replacement or substituting another city.
 5. Open `Assets/Scenes/MainMenu.unity`, press **Play**, then choose **OPEN WORLD**, a city, and one of **FREE DRIVE**, **MISSION**, or **OPEN WORLD RACE**.
+
+The city importer uses the actual ground/road mesh colliders instead of solid ground bounding boxes. Vinish `Street_*` furniture is not treated as a road. Asphalt/paint surfaces are placed on `Track` for spawn/route raycasts; sidewalks, lawns, curbs, plazas and other ground meshes remain physical support where appropriate, and water is visual-only. If no usable imported road surface is found, the manager logs a warning and uses the primitive fallback.
 
 Generated prefabs, scenes and data are local Unity products. Do not commit them
 accidentally; source model binaries are intentionally tracked directly under
@@ -100,8 +103,9 @@ repository's secret settings, never in chat or source files.
 - [ ] Console has no script/import errors; the selected car is the imported repo model, not the primitive prototype.
 - [ ] Car forward direction matches `CarController` local +Z. If it drives backward, correct the imported visual yaw and wheel positions before tuning physics.
 - [ ] Four wheels touch the road, steering/nitro/brake work, and AI cars follow the route without falling through the map.
+- [ ] Player and every AI grid slot start at road height in Manhattan, Los Angeles and Miami; falling and resetting returns the player to the same surface pose without a second height offset.
 - [ ] Each city loads its own full-city model. Missing models produce a visible warning; no other city is silently substituted.
-- [ ] City/road colliders keep the car on the drivable surface. Approximate box colliders are only a starting point; tune them for the actual GLB bounds.
+- [ ] City/road colliders keep the car on the drivable surface. Asphalt is routable, sidewalks/water are not mistaken for road, and approximate building box colliders are only a starting point; tune them for the actual GLB bounds.
 - [ ] Free Drive can drive and reset after falling; Mission advances only in checkpoint order and awards the result once.
 - [ ] Open World Race starts the countdown, records laps/checkpoints in order, spawns AI, and shows the result panel.
 - [ ] MainMenu → Garage → existing Quick Race/Campaign/Time Trial/Endless still work after the importer replaces car prefabs.

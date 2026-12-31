@@ -24,6 +24,8 @@ namespace VelocityRush.EditorTools
         private const string CityOutput = "Assets/Resources/Models/Cities";
         private const string OpenWorldData = "Assets/Resources/Data/OpenWorld";
         private const float CityWorldSize = 360f;
+        private const float WheelSuspensionDistance = .18f;
+        private const float MinimumChassisClearance = .12f;
 
         private sealed class ModelEntry
         {
@@ -176,16 +178,13 @@ namespace VelocityRush.EditorTools
             visual.transform.localScale = Vector3.one * (4.2f / largestHorizontal);
             bounds = CalculateBounds(visual.transform);
             visual.transform.localPosition = new Vector3(-bounds.center.x, -bounds.min.y, -bounds.center.z);
-            bounds = CalculateBounds(visual.transform);
-            bodyCollider.center = new Vector3(0f, Mathf.Max(.35f, bounds.size.y * .5f), 0f);
-            bodyCollider.size = new Vector3(Mathf.Max(1.4f, bounds.size.x), Mathf.Max(.5f, bounds.size.y), Mathf.Max(2.5f, bounds.size.z));
 
-            float wheelX = Mathf.Max(.65f, bounds.size.x * .34f);
-            float wheelZ = Mathf.Max(1.1f, bounds.size.z * .30f);
-            CreateWheel(root.transform, "Wheel_FL", new Vector3(-wheelX, .36f, wheelZ));
-            CreateWheel(root.transform, "Wheel_FR", new Vector3(wheelX, .36f, wheelZ));
-            CreateWheel(root.transform, "Wheel_RL", new Vector3(-wheelX, .36f, -wheelZ));
-            CreateWheel(root.transform, "Wheel_RR", new Vector3(wheelX, .36f, -wheelZ));
+            // Vinish cars already contain four hubs and tyre meshes. Keep those meshes and use
+            // their transformed positions/radii instead of adding a second set of wheels.
+            bool authoredWheels = ConfigureAuthoredWheels(visual, root.transform);
+            bounds = CalculateBounds(visual.transform);
+            ConfigureBodyCollider(bodyCollider, bounds);
+            if (!authoredWheels) CreateFallbackWheels(root.transform, bounds);
 
             SerializedObject serializedController = new SerializedObject(controller);
             SerializedProperty preserveMaterials = serializedController.FindProperty("preserveMaterialColors");
@@ -197,6 +196,98 @@ namespace VelocityRush.EditorTools
             GameObject prefab = PrefabUtility.SaveAsPrefabAsset(root, prefabPath);
             UnityEngine.Object.DestroyImmediate(root);
             return prefab;
+        }
+
+        private static bool ConfigureAuthoredWheels(GameObject visual, Transform carRoot)
+        {
+            string[] suffixes = { "FL", "FR", "RL", "RR" };
+            Transform[] tyreVisuals = new Transform[4];
+            Vector3[] hubPositions = new Vector3[4];
+            float[] radii = new float[4];
+
+            // Some Vinish cars use Hub_* parents; others expose Wheel_* directly as scene roots.
+            // Cache every pose before reparenting any of them.
+            for (int i = 0; i < suffixes.Length; i++)
+            {
+                Transform hub = FindNamedTransform(visual.transform, "Hub_" + suffixes[i]);
+                Transform wheel = FindNamedTransform(visual.transform, "Wheel_" + suffixes[i]);
+                Transform hubForPosition = hub != null ? hub : wheel;
+                Transform tyre = wheel;
+                if (tyre == null && hub != null) tyre = FindWheelVisual(hub, suffixes[i]);
+                if (hubForPosition == null || tyre == null) return false;
+                hubPositions[i] = carRoot.InverseTransformPoint(hubForPosition.position);
+                Bounds tyreBounds = CalculateBounds(tyre);
+                radii[i] = Mathf.Max(tyreBounds.size.y, tyreBounds.size.z) * .5f;
+                if (radii[i] < .05f) radii[i] = .34f;
+                tyreVisuals[i] = tyre;
+            }
+
+            for (int i = 0; i < suffixes.Length; i++)
+            {
+                GameObject wheelRoot = new GameObject("Wheel_" + suffixes[i]);
+                wheelRoot.transform.SetParent(carRoot, false);
+                // Put the collider transform half a travel above the authored hub. Its halfway
+                // suspension circle then matches the hub/tyre at the default target of .5.
+                wheelRoot.transform.localPosition = hubPositions[i] + Vector3.up * (WheelSuspensionDistance * .5f);
+                wheelRoot.transform.localRotation = Quaternion.identity;
+                WheelCollider wheel = wheelRoot.AddComponent<WheelCollider>();
+                wheel.radius = radii[i];
+                wheel.mass = 20f;
+                wheel.suspensionDistance = WheelSuspensionDistance;
+                JointSpring spring = wheel.suspensionSpring;
+                spring.spring = 36000f;
+                spring.damper = 4500f;
+                spring.targetPosition = .5f;
+                wheel.suspensionSpring = spring;
+
+                // Preserve the imported tyre/rim mesh and its world transform. CarController
+                // subsequently follows GetWorldPose while retaining the authored rotation offset.
+                tyreVisuals[i].SetParent(wheelRoot.transform, true);
+                tyreVisuals[i].name = "Visual";
+            }
+            return true;
+        }
+
+        private static Transform FindNamedTransform(Transform root, string name)
+        {
+            Transform[] candidates = root.GetComponentsInChildren<Transform>(true);
+            for (int i = 0; i < candidates.Length; i++)
+                if (string.Equals(candidates[i].name, name, StringComparison.OrdinalIgnoreCase)) return candidates[i];
+            return null;
+        }
+
+        private static Transform FindWheelVisual(Transform hub, string suffix)
+        {
+            string expectedName = "Wheel_" + suffix;
+            foreach (Transform child in hub)
+                if (string.Equals(child.name, expectedName, StringComparison.OrdinalIgnoreCase)) return child;
+            foreach (Transform child in hub)
+                if (child.GetComponentInChildren<Renderer>(true) != null) return child;
+            return null;
+        }
+
+        private static void CreateFallbackWheels(Transform carRoot, Bounds bounds)
+        {
+            float wheelX = Mathf.Max(.65f, bounds.size.x * .34f);
+            float wheelZ = Mathf.Max(1.1f, bounds.size.z * .30f);
+            const float radius = .34f;
+            float colliderY = radius + .02f + WheelSuspensionDistance * .5f;
+            CreateWheel(carRoot, "Wheel_FL", new Vector3(-wheelX, colliderY, wheelZ), radius);
+            CreateWheel(carRoot, "Wheel_FR", new Vector3(wheelX, colliderY, wheelZ), radius);
+            CreateWheel(carRoot, "Wheel_RL", new Vector3(-wheelX, colliderY, -wheelZ), radius);
+            CreateWheel(carRoot, "Wheel_RR", new Vector3(wheelX, colliderY, -wheelZ), radius);
+        }
+
+        private static void ConfigureBodyCollider(BoxCollider bodyCollider, Bounds bounds)
+        {
+            // The tyre-bottom plane belongs to the wheels, not the chassis. A full-model box
+            // collider here can carry the car and leave the suspension/wheels visually floating.
+            float bottom = Mathf.Max(bounds.min.y, MinimumChassisClearance);
+            float top = Mathf.Max(bounds.max.y, bottom + .5f);
+            bodyCollider.center = new Vector3(bounds.center.x, (bottom + top) * .5f, bounds.center.z);
+            bodyCollider.size = new Vector3(Mathf.Max(1.4f, bounds.size.x), top - bottom,
+                Mathf.Max(2.5f, bounds.size.z));
+            bodyCollider.isTrigger = false;
         }
 
         private static GameObject CreateCityPrefab(GameObject source, string id, string prefabPath)
@@ -236,25 +327,27 @@ namespace VelocityRush.EditorTools
             return prefab;
         }
 
-        private static void CreateWheel(Transform parent, string name, Vector3 position)
+        private static void CreateWheel(Transform parent, string name, Vector3 position, float radius)
         {
             GameObject wheelRoot = new GameObject(name);
             wheelRoot.transform.SetParent(parent, false);
             wheelRoot.transform.localPosition = position;
             WheelCollider wheel = wheelRoot.AddComponent<WheelCollider>();
-            wheel.radius = .34f;
+            wheel.radius = radius;
             wheel.mass = 20f;
-            wheel.suspensionDistance = .18f;
+            wheel.suspensionDistance = WheelSuspensionDistance;
             JointSpring spring = wheel.suspensionSpring;
             spring.spring = 36000f;
             spring.damper = 4500f;
+            spring.targetPosition = .5f;
             wheel.suspensionSpring = spring;
 
             GameObject visual = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             visual.name = "Visual";
             visual.transform.SetParent(wheelRoot.transform, false);
+            visual.transform.localPosition = Vector3.down * (WheelSuspensionDistance * .5f);
             visual.transform.localRotation = Quaternion.Euler(0f, 0f, 90f);
-            visual.transform.localScale = new Vector3(.68f, .18f, .68f);
+            visual.transform.localScale = new Vector3(radius * 2f, .18f, radius * 2f);
             UnityEngine.Object.DestroyImmediate(visual.GetComponent<Collider>());
         }
 
@@ -278,19 +371,39 @@ namespace VelocityRush.EditorTools
 
         private static void AddApproximateCityColliders(GameObject root)
         {
-            // A box around a ground/street mesh is a solid volume, not a road surface.
-            // Their colliders are replaced by the gameplay ground/road colliders at runtime.
-            // Remove any imported ground/road colliders too, including colliders on a parent.
+            // A box around a ground/road/bridge mesh is a solid volume, not a road surface. Use
+            // the actual static mesh for those surfaces and reserve boxes for buildings/obstacles.
+            // Vinish Street_* nodes contain street furniture, not the asphalt road mesh; do not
+            // turn their combined bounds into one giant box. Remove imported surface colliders too.
             foreach (Collider collider in root.GetComponentsInChildren<Collider>(true))
-                if (IsGroundOrRoad(collider.transform, root.transform))
+                if (IsGroundOrRoad(collider.transform, root.transform) ||
+                    IsStreetFurniture(collider.transform, root.transform))
                     UnityEngine.Object.DestroyImmediate(collider);
 
             HashSet<GameObject> processed = new HashSet<GameObject>();
             foreach (MeshFilter filter in root.GetComponentsInChildren<MeshFilter>(true))
             {
-                if (filter.sharedMesh == null || processed.Contains(filter.gameObject) ||
-                    IsGroundOrRoad(filter.transform, root.transform)) continue;
+                if (filter.sharedMesh == null || processed.Contains(filter.gameObject)) continue;
                 processed.Add(filter.gameObject);
+                if (IsStreetFurniture(filter.transform, root.transform)) continue;
+                if (IsGroundOrRoad(filter.transform, root.transform))
+                {
+                    MeshCollider surface = filter.gameObject.GetComponent<MeshCollider>();
+                    if (surface == null) surface = filter.gameObject.AddComponent<MeshCollider>();
+                    surface.sharedMesh = filter.sharedMesh;
+                    surface.convex = false;
+                    surface.isTrigger = false;
+                    // Water is visual only; other ground meshes can still support the car.
+                    surface.enabled = !IsWaterSurface(filter);
+                    bool drivable = IsDrivableSurface(filter, root.transform);
+                    int trackLayer = LayerMask.NameToLayer("Track");
+                    if (trackLayer >= 0)
+                    {
+                        if (drivable) filter.gameObject.layer = trackLayer;
+                        else if (filter.gameObject.layer == trackLayer) filter.gameObject.layer = 0;
+                    }
+                    continue;
+                }
                 if (filter.gameObject.GetComponent<Collider>() != null) continue;
                 BoxCollider collider = filter.gameObject.AddComponent<BoxCollider>();
                 collider.center = filter.sharedMesh.bounds.center;
@@ -304,9 +417,74 @@ namespace VelocityRush.EditorTools
             {
                 string name = current.name;
                 if (name.StartsWith("Ground", System.StringComparison.OrdinalIgnoreCase) ||
-                    name.StartsWith("Street", System.StringComparison.OrdinalIgnoreCase) ||
-                    name.StartsWith("Road", System.StringComparison.OrdinalIgnoreCase))
+                    name.StartsWith("Road", System.StringComparison.OrdinalIgnoreCase) ||
+                    name.StartsWith("Bridge", System.StringComparison.OrdinalIgnoreCase) ||
+                    name.StartsWith("Highway", System.StringComparison.OrdinalIgnoreCase))
                     return true;
+                if (current == root) break;
+            }
+            return false;
+        }
+
+        private static bool IsWaterSurface(MeshFilter filter)
+        {
+            MeshRenderer renderer = filter.GetComponent<MeshRenderer>();
+            if (renderer == null) return false;
+            Material[] materials = renderer.sharedMaterials;
+            if (materials == null) return false;
+            foreach (Material material in materials)
+                if (material != null && material.name.StartsWith("Water", System.StringComparison.OrdinalIgnoreCase)) return true;
+            return false;
+        }
+
+        private static bool IsDrivableSurface(MeshFilter filter, Transform root)
+        {
+            if (!IsGroundOrRoad(filter.transform, root)) return false;
+            MeshRenderer renderer = filter.GetComponent<MeshRenderer>();
+            if (renderer == null) return true;
+            Material[] materials = renderer.sharedMaterials;
+            if (materials == null || materials.Length == 0) return true;
+
+            bool bridgeOrHighway = HasNamedAncestor(filter.transform, root, "Bridge") ||
+                HasNamedAncestor(filter.transform, root, "Highway");
+            bool road = bridgeOrHighway || HasNamedAncestor(filter.transform, root, "Road");
+            bool hasRoadMaterial = false;
+            foreach (Material material in materials)
+            {
+                if (material == null) continue;
+                string name = material.name;
+                if (name.StartsWith("Water", System.StringComparison.OrdinalIgnoreCase)) return false;
+                if (name.StartsWith("Asphalt", System.StringComparison.OrdinalIgnoreCase) ||
+                    name.StartsWith("Paint", System.StringComparison.OrdinalIgnoreCase) ||
+                    name.StartsWith("Road", System.StringComparison.OrdinalIgnoreCase))
+                {
+                    hasRoadMaterial = true;
+                    continue;
+                }
+                // A multi-material Ground mesh cannot be put on Track as a whole: that would
+                // also make its sidewalks, lawns, curbs, plazas and water routable.
+                if (!road) return false;
+            }
+            return hasRoadMaterial || road;
+        }
+
+        private static bool HasNamedAncestor(Transform candidate, Transform root, string prefix)
+        {
+            for (Transform current = candidate; current != null; current = current.parent)
+            {
+                if (current.name.StartsWith(prefix, System.StringComparison.OrdinalIgnoreCase)) return true;
+                if (current == root) break;
+            }
+            return false;
+        }
+
+        private static bool IsStreetFurniture(Transform candidate, Transform root)
+        {
+            for (Transform current = candidate; current != null; current = current.parent)
+            {
+                string name = current.name;
+                if (name.StartsWith("Street", System.StringComparison.OrdinalIgnoreCase) ||
+                    name.StartsWith("Waterfront", System.StringComparison.OrdinalIgnoreCase)) return true;
                 if (current == root) break;
             }
             return false;

@@ -25,14 +25,15 @@
 
 2. **Wheel colliders**
    - Add four empty child objects: `Wheel_FL`, `Wheel_FR`, `Wheel_RL`, `Wheel_RR`.
-   - Add one `WheelCollider` to each. Place its centre at the wheel hub, not at ground level.
+   - Add one `WheelCollider` to each. For the default spring target `.5`, place the collider GameObject half a suspension travel above the authored hub (for `.18` travel, `+0.09` Y). Its halfway suspension circle then aligns with the hub; do not place the collider at ground level.
    - Front wheels **must have local Z > 0**; this controller uses that to determine front/rear when auto roles are enabled.
    - Start with radius `0.33–0.37`, mass `20`, suspension distance `0.18`. Make the collider radius match the rendered tyre radius precisely.
    - Use normal, non-trigger road colliders. The road must be on a layer included by the default physics collision matrix.
 
 3. **Wheel visuals**
-   - Put the tyre/rim mesh below each WheelCollider and name the mesh transform **`Visual`**. The controller discovers and updates it with `GetWorldPose`.
+   - Put the tyre/rim mesh below each WheelCollider and name the mesh transform **`Visual`**. The controller discovers and updates it with `GetWorldPose`, preserving the authored rotation offset (including right-side wheel orientation).
    - Alternatively assign the `WheelSetup.visual` field manually in the inspector.
+   - Spawned player and AI cars use a one-time wheel-aware surface snap; regenerate model prefabs after changing wheel setup and verify both initial spawn and reset in Play Mode.
    - WheelCollider objects should not have MeshColliders. The car body needs simple box/capsule/convex colliders to hit barriers.
 
 4. **Controller inspector**
