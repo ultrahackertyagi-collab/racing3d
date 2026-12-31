@@ -16,21 +16,22 @@
 - **Audio** — engine + music hooks  
 - **Progression** — coins, saves, local leaderboards  
 
-## Playable content (no art pack required)
+## Repo-model content
 
-Open in Unity **2022.3.62f1** → menu **Velocity Rush → Create Prototype Content**  
-→ generates scenes, cars, tracks, URP, Build Settings.
-
-Or let **GitHub Actions** generate content during the APK build.
+The Unity project is at the **repository root**. Materialize the binary models with
+`git lfs pull`, then open this root folder in Unity **2022.3.62f1** and choose
+**Velocity Rush → Import Repo Models & Create Game**. Binary car models and all
+three full-city GLBs are required; do not substitute primitive cars or another city.
 
 ## Build APK (GitHub Actions)
 
 See **[Docs/GITHUB_APK_BUILD.md](Docs/GITHUB_APK_BUILD.md)**.
 
-1. Actions → **Request Unity activation file** → download `.alf`  
-2. https://license.unity3d.com/manual → get `Unity_lic.ulf`  
-3. `gh secret set UNITY_LICENSE < Unity_lic.ulf`  
-4. Actions → **Android build** → download **velocity-rush-android** artifact  
+1. Activate an eligible Unity license in Unity Hub and obtain `Unity_lic.ulf`.
+2. Under repository **Settings → Secrets and variables → Actions**, add
+   `UNITY_LICENSE`, `UNITY_EMAIL`, and `UNITY_PASSWORD` (`UNITY_SERIAL` is optional).
+3. Open **Actions → Android build → Run workflow** on `main`.
+4. After a successful build, download the **velocity-rush-android** artifact.
 
 ```bash
 adb install -r VelocityRush.apk

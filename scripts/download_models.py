@@ -4,7 +4,7 @@
 Run this on your own machine or on GitHub Actions. The GitHub Actions workflow
 can reach the model hosts even when the Arena sandbox cannot.
 
-    cd reference/Zeeshanz103-Racing-game
+    cd /home/ubuntu/racing3d
     python3 scripts/download_models.py --list     # complete inventory, no download
     python3 scripts/download_models.py --all      # every model (also the default)
     python3 scripts/download_models.py --required # gameplay-required packs only

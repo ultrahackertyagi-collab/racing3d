@@ -60,9 +60,9 @@ jobs:
         uses: actions/cache@v4
         with:
           path: |
-            reference/Zeeshanz103-Racing-game/Library
+            Library
             Library/bee_cache
-          key: Library-Android-${{ hashFiles('reference/Zeeshanz103-Racing-game/Assets/**', 'reference/Zeeshanz103-Racing-game/Packages/**', 'reference/Zeeshanz103-Racing-game/ProjectSettings/**') }}
+          key: Library-Android-${{ hashFiles('Assets/**', 'Packages/**', 'ProjectSettings/**') }}
           restore-keys: |
             Library-Android-
             Library-
@@ -75,12 +75,12 @@ jobs:
           UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
           UNITY_SERIAL: ${{ secrets.UNITY_SERIAL }}
         with:
-          projectPath: reference/Zeeshanz103-Racing-game
+          projectPath: .
           unityVersion: 2022.3.62f1
           targetPlatform: Android
           buildMethod: VelocityRush.EditorTools.AndroidBuild.Build
           buildName: ${{ github.event.inputs.build_name || 'VelocityRush' }}
-          buildsPath: reference/Zeeshanz103-Racing-game/build
+          buildsPath: build
           androidExportType: androidPackage
           allowDirtyBuild: true
 
@@ -89,8 +89,8 @@ jobs:
         with:
           name: velocity-rush-android
           path: |
-            reference/Zeeshanz103-Racing-game/build/Android/**/*.apk
-            reference/Zeeshanz103-Racing-game/build/Android/VelocityRush.apk
+            build/Android/**/*.apk
+            build/Android/VelocityRush.apk
           if-no-files-found: error
           retention-days: 30
 

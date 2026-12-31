@@ -33,7 +33,6 @@ cd /home/ubuntu/racing3d
 git lfs install
 git fetch origin
 git lfs pull
-cd reference/Zeeshanz103-Racing-game
 python3 scripts/download_models.py --list
 python3 scripts/download_models.py --all --discover
 ```
