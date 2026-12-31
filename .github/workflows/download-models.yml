@@ -52,9 +52,9 @@ jobs:
 
       - name: Validate catalog and downloader
         run: |
-          python3 -m json.tool reference/Zeeshanz103-Racing-game/scripts/model_catalog.json >/dev/null
-          python3 -m py_compile reference/Zeeshanz103-Racing-game/scripts/download_models.py
-          python3 reference/Zeeshanz103-Racing-game/scripts/download_models.py --list > "$RUNNER_TEMP/model-plan.txt"
+          python3 -m json.tool scripts/model_catalog.json >/dev/null
+          python3 -m py_compile scripts/download_models.py
+          python3 scripts/download_models.py --list > "$RUNNER_TEMP/model-plan.txt"
           echo "Catalog and downloader validation passed."
 
       - name: Download models
@@ -75,7 +75,7 @@ jobs:
           if [[ "${{ inputs.discover }}" == "true" ]]; then
             args+=(--discover)
           fi
-          python3 reference/Zeeshanz103-Racing-game/scripts/download_models.py "${args[@]}"
+          python3 scripts/download_models.py "${args[@]}"
 
       - name: Write download summary
         if: always()
@@ -128,8 +128,8 @@ jobs:
           artifact_dir="$RUNNER_TEMP/velocity-rush-model-artifact"
           rm -rf "$artifact_dir"
           mkdir -p "$artifact_dir/Assets/ThirdParty"
-          if [[ -d reference/Zeeshanz103-Racing-game/Assets/ThirdParty ]]; then
-            cp -a reference/Zeeshanz103-Racing-game/Assets/ThirdParty/. "$artifact_dir/Assets/ThirdParty/"
+          if [[ -d Assets/ThirdParty ]]; then
+            cp -a Assets/ThirdParty/. "$artifact_dir/Assets/ThirdParty/"
           fi
           if [[ -f "$REPORT_PATH" ]]; then
             cp "$REPORT_PATH" "$artifact_dir/download-report.json"

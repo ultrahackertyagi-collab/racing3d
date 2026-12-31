@@ -27,8 +27,6 @@ git lfs install
 git fetch origin
 git lfs pull
 
-cd reference/Zeeshanz103-Racing-game
-
 # Re-check/fill the catalog if the VM does not already have the collection.
 python3 scripts/download_models.py --all --discover \
   --report model-report.json --allow-incomplete
@@ -55,7 +53,7 @@ The earlier VM report was **169 direct GLBs OK, 0 failed**, but that is not proo
 
 ## 2. Generate the game content in Unity
 
-1. Open `reference/Zeeshanz103-Racing-game` with **Unity 2022.3.62f1 LTS**. Let Package Manager resolve URP 14.0.11 and glTFast 6.13.0.
+1. Open the repository root with **Unity 2022.3.62f1 LTS**. Let Package Manager resolve URP 14.0.11 and glTFast 6.13.0.
 2. Set **Edit → Project Settings → Player → Other Settings → Active Input Handling = Both** if Unity asks for it.
 3. Wait until all C# scripts compile without errors.
 4. Choose **Velocity Rush → Import Repo Models & Create Game**.
@@ -72,7 +70,7 @@ Generated prefabs, scenes and data are local Unity products. Do not commit a sev
 After the model import and Play Mode checks, use Unity **2022.3.62f1** with Android Build Support and an activated Unity license. Set `UNITY_BIN` to the Unity executable on the VM (the path below is only an example):
 
 ```bash
-cd /home/ubuntu/racing3d/reference/Zeeshanz103-Racing-game
+cd /home/ubuntu/racing3d
 export UNITY_BIN=/opt/unity/Editor/Unity  # adjust to the actual VM installation
 
 "$UNITY_BIN" -batchmode -nographics -quit \
@@ -84,14 +82,14 @@ export UNITY_BIN=/opt/unity/Editor/Unity  # adjust to the actual VM installation
 ls -lh "$PWD/build/Android/VelocityRush.apk"
 ```
 
-`AndroidBuild.Build` now preserves existing generated/model-based scenes. On a fresh clone it runs the repo-model importer when the binary core models are present; otherwise it explicitly falls back to the primitive prototype. A successful APK still requires the actual Unity/Android build and device validation.
+`AndroidBuild.Build` preserves existing generated/model-based scenes. On a fresh clone it runs the repo-model importer when the binary core models are present; if required models or scenes are missing, it fails instead of substituting a primitive prototype. A successful APK still requires the actual Unity/Android build and device validation.
 
 ## 4. GitHub Actions Android build
 
 After this branch is merged to `main`, the root `.github/workflows/android.yml`
 runs on pushes to `main` and can also be dispatched manually. It materializes
-Git LFS models, builds the nested Unity project with Unity 2022.3.62f1, and
-uploads the `velocity-rush-android` artifact. Configure `UNITY_LICENSE`,
+Git LFS models, builds the Unity project from the repository root with Unity
+2022.3.62f1, and uploads the `velocity-rush-android` artifact. Configure `UNITY_LICENSE`,
 `UNITY_EMAIL`, `UNITY_PASSWORD`, and optionally `UNITY_SERIAL` as repository
 Actions secrets before running it. Credentials should only be stored in the
 repository's secret settings, never in chat or source files.

@@ -16,7 +16,7 @@
 
 Use direct commands in the Oracle VM terminal; do **not** use a GitHub Actions
 workflow for this task. The VM already has the project at
-`/home/ubuntu/racing3d/reference/Zeeshanz103-Racing-game`:
+`/home/ubuntu/racing3d`:
 
 ```bash
 cd /home/ubuntu/racing3d
@@ -26,7 +26,6 @@ git lfs install
 git fetch origin
 git lfs pull
 
-cd reference/Zeeshanz103-Racing-game
 python3 scripts/download_models.py --all --discover \
   --report model-report.json --allow-incomplete
 ```
@@ -49,7 +48,7 @@ text rather than model binaries. Use the Oracle VM commands above; do not use
 the old Actions artifact route.
 
 ```bash
-cd /home/ubuntu/racing3d/reference/Zeeshanz103-Racing-game
+cd /home/ubuntu/racing3d
 python3 scripts/download_models.py --list
 python3 scripts/download_models.py --all --discover \
   --report model-report.json --allow-incomplete

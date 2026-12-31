@@ -44,9 +44,9 @@ jobs:
              UNITY_PASSWORD  = your Unity account password
 
              Or with GitHub CLI:
-               gh secret set UNITY_LICENSE  --repo zeeshanzzz788/Racing-game < Unity_lic.ulf
-               gh secret set UNITY_EMAIL    --repo zeeshanzzz788/Racing-game
-               gh secret set UNITY_PASSWORD --repo zeeshanzzz788/Racing-game
+               gh secret set UNITY_LICENSE  --repo ultrahackertyagi-collab/racing3d < Unity_lic.ulf
+               gh secret set UNITY_EMAIL    --repo ultrahackertyagi-collab/racing3d
+               gh secret set UNITY_PASSWORD --repo ultrahackertyagi-collab/racing3d
 
           6. Run workflow: "Android build"
              Download artifact: velocity-rush-android → VelocityRush.apk
