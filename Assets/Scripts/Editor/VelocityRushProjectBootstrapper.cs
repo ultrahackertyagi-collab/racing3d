@@ -21,6 +21,7 @@ using VelocityRush.Polish;
 using VelocityRush.Race;
 using VelocityRush.TrackSystem;
 using VelocityRush.UI;
+using VelocityRush.VFX;
 
 namespace VelocityRush.EditorTools
 {
