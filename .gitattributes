@@ -1,2 +1,0 @@
-Assets/ThirdParty/Vinish/**/*.glb filter=lfs diff=lfs merge=lfs -text
-Assets/ThirdParty/Quaternius/Characters/** filter=lfs diff=lfs merge=lfs -text
