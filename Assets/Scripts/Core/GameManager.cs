@@ -158,6 +158,9 @@ namespace VelocityRush.Core
             PlayerCar = instance.GetComponent<CarController>();
             if (PlayerCar == null) PlayerCar = instance.AddComponent<CarController>();
             PlayerCar.Initialize(car, true);
+            // Spawn from the road, not from an assumed root height. WheelCollider settings are
+            // initialized above, so the snap uses the selected prefab's actual suspension setup.
+            PlayerCar.SnapToSurface(start.position, start.rotation);
             PlayerSpawned?.Invoke(PlayerCar);
             return PlayerCar;
         }
@@ -236,6 +239,7 @@ namespace VelocityRush.Core
                 CarController controller = instance.GetComponent<CarController>();
                 if (controller == null) controller = instance.AddComponent<CarController>();
                 controller.Initialize(definition, false);
+                controller.SnapToSurface(start.position, start.rotation);
                 AICarController ai = instance.GetComponent<AICarController>();
                 if (ai == null) ai = instance.AddComponent<AICarController>();
                 ai.SetCircuit(raceManager.Waypoints);

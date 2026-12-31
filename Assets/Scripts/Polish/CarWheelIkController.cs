@@ -32,6 +32,7 @@ namespace VelocityRush.Polish
 
         private WheelCollider[] wheels = new WheelCollider[0];
         private Transform[] wheelVisuals = new Transform[0];
+        private Quaternion[] wheelVisualOffsets = new Quaternion[0];
 
         private void Awake()
         {
@@ -48,7 +49,10 @@ namespace VelocityRush.Polish
                 if (wheel == null) continue;
                 wheel.GetWorldPose(out Vector3 position, out Quaternion rotation);
                 if (alignWheelVisuals && wheelVisuals[i] != null)
-                    wheelVisuals[i].SetPositionAndRotation(position, GetVisualRotation(wheel, rotation));
+                {
+                    Quaternion visualRotation = GetVisualRotation(wheel, rotation) * wheelVisualOffsets[i];
+                    wheelVisuals[i].SetPositionAndRotation(position, visualRotation);
+                }
                 SolveLinks(wheel, position);
             }
         }
@@ -57,8 +61,14 @@ namespace VelocityRush.Polish
         {
             wheels = GetComponentsInChildren<WheelCollider>(true);
             wheelVisuals = new Transform[wheels.Length];
+            wheelVisualOffsets = new Quaternion[wheels.Length];
             for (int i = 0; i < wheels.Length; i++)
+            {
                 wheelVisuals[i] = wheels[i] != null ? wheels[i].transform.Find("Visual") : null;
+                wheelVisualOffsets[i] = Quaternion.identity;
+                if (wheels[i] == null || wheelVisuals[i] == null) continue;
+                wheelVisualOffsets[i] = Quaternion.Inverse(wheels[i].transform.rotation) * wheelVisuals[i].rotation;
+            }
         }
 
         private Quaternion GetVisualRotation(WheelCollider wheel, Quaternion rotation)

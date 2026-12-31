@@ -96,6 +96,7 @@ namespace VelocityRush.Cars
         private Renderer[] cachedDamageRenderers;
         private Color[] baseRendererColors;
         private MaterialPropertyBlock propertyBlock;
+        private Quaternion[] wheelVisualOffsets;
         private WheelSetup frontLeft;
         private WheelSetup frontRight;
         private WheelSetup rearLeft;
@@ -128,6 +129,7 @@ namespace VelocityRush.Cars
             if (centerOfMass != null) body.centerOfMass = transform.InverseTransformPoint(centerOfMass.position);
 
             DiscoverWheelsIfRequired();
+            CacheWheelVisualOffsets();
             CacheDamageRenderers();
             if (initializeFromAssignedPresetOnAwake && assignedPreset != null)
                 Initialize(assignedPreset, CompareTag("Player"));
@@ -165,6 +167,82 @@ namespace VelocityRush.Cars
             ConfigureWheelsFromPreset();
             ApplyPaintAndDamage();
             if (damageSmoke != null) damageSmoke.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+        }
+
+        /// <summary>
+        /// Places a newly spawned or reset rigidbody above the actual road surface. This is a
+        /// one-time spawn/reset operation, not a per-frame suspension or AI raycast system.
+        /// Each wheel contributes its authored radius and current suspension target to the pose.
+        /// Returns false when no surface was found; the supplied pose is still applied so
+        /// existing fallback scenes and off-road spawns retain their previous behaviour.
+        /// </summary>
+        public bool SnapToSurface(Vector3 desiredPosition, Quaternion rotation, float clearance = .025f)
+        {
+            if (body == null) body = GetComponent<Rigidbody>();
+            DiscoverWheelsIfRequired();
+            transform.SetPositionAndRotation(desiredPosition, rotation);
+            Physics.SyncTransforms();
+
+            int trackLayer = LayerMask.NameToLayer("Track");
+            RaceSession session = GameManager.Instance == null ? null : GameManager.Instance.CurrentSession;
+            bool openWorldSession = session != null &&
+                (session.Mode == GameMode.FreeDrive || session.Mode == GameMode.Mission ||
+                 session.Mode == GameMode.OpenWorldRace);
+            // City scenes use Track only so building roofs are not mistaken for roads. Older
+            // race scenes use Default for roads, while modular endless pieces use Track; include
+            // both in those modes so either authoring style can supply a spawn surface.
+            bool useTrackOnly = trackLayer >= 0 && (session == null || openWorldSession);
+            int surfaceMask = useTrackOnly ? 1 << trackLayer : Physics.DefaultRaycastLayers;
+            if (!useTrackOnly && trackLayer >= 0) surfaceMask |= 1 << trackLayer;
+            float snappedY = desiredPosition.y;
+            bool foundSurface = false;
+
+            if (wheels != null)
+            {
+                for (int i = 0; i < wheels.Length; i++)
+                {
+                    WheelSetup setup = wheels[i];
+                    if (setup == null || setup.collider == null) continue;
+                    WheelCollider wheel = setup.collider;
+                    Vector3 hub = wheel.transform.position;
+                    float originY = Mathf.Max(200f, desiredPosition.y + 100f);
+                    Vector3 origin = new Vector3(hub.x, originY, hub.z);
+                    RaycastHit[] hits = Physics.RaycastAll(origin, Vector3.down, originY + 100f, surfaceMask,
+                        QueryTriggerInteraction.Ignore);
+                    float surfaceY = float.NegativeInfinity;
+                    for (int h = 0; h < hits.Length; h++)
+                    {
+                        Collider hitCollider = hits[h].collider;
+                        // Never use the car itself or another spawned car as a ground surface.
+                        if (hitCollider == null || hitCollider.transform.IsChildOf(transform) ||
+                            hitCollider.GetComponentInParent<CarController>() != null) continue;
+                        surfaceY = Mathf.Max(surfaceY, hits[h].point.y);
+                    }
+                    if (surfaceY == float.NegativeInfinity) continue;
+
+                    // WheelCollider's transform is at the top of its suspension travel. At the
+                    // spring target its centre is below that by (1 - target) * travel.
+                    float target = wheel.suspensionSpring.targetPosition;
+                    Vector3 restCenter = wheel.transform.position - wheel.transform.up *
+                        (wheel.suspensionDistance * (1f - target));
+                    float contactOffset = Vector3.Dot(restCenter - desiredPosition, Vector3.up) - wheel.radius;
+                    float candidateY = surfaceY - contactOffset + Mathf.Max(0f, clearance);
+                    snappedY = foundSurface ? Mathf.Max(snappedY, candidateY) : candidateY;
+                    foundSurface = true;
+                }
+            }
+
+            if (foundSurface) desiredPosition.y = snappedY;
+            transform.SetPositionAndRotation(desiredPosition, rotation);
+            if (body != null)
+            {
+                body.position = desiredPosition;
+                body.rotation = rotation;
+                body.velocity = Vector3.zero;
+                body.angularVelocity = Vector3.zero;
+                body.WakeUp();
+            }
+            return foundSurface;
         }
 
         /// <summary>Used by simple AI and tests. Throttle accepts -1 (reverse) to +1 (drive).</summary>
@@ -264,12 +342,16 @@ namespace VelocityRush.Cars
         private void LateUpdate()
         {
             if (wheels == null) return;
+            if (wheelVisualOffsets == null || wheelVisualOffsets.Length != wheels.Length)
+                CacheWheelVisualOffsets();
             for (int i = 0; i < wheels.Length; i++)
             {
                 WheelSetup wheel = wheels[i];
                 if (wheel == null || wheel.collider == null || wheel.visual == null) continue;
                 wheel.collider.GetWorldPose(out Vector3 position, out Quaternion rotation);
-                wheel.visual.SetPositionAndRotation(position, rotation);
+                // A tyre mesh can have an authored axle/right-side rotation. Keep that offset
+                // instead of replacing it with the WheelCollider's world rotation.
+                wheel.visual.SetPositionAndRotation(position, rotation * wheelVisualOffsets[i]);
             }
         }
 
@@ -563,6 +645,19 @@ namespace VelocityRush.Cars
                     collider = found[i],
                     visual = found[i].transform.Find("Visual")
                 };
+            }
+        }
+
+        private void CacheWheelVisualOffsets()
+        {
+            if (wheels == null) return;
+            wheelVisualOffsets = new Quaternion[wheels.Length];
+            for (int i = 0; i < wheels.Length; i++)
+            {
+                WheelSetup wheel = wheels[i];
+                wheelVisualOffsets[i] = Quaternion.identity;
+                if (wheel == null || wheel.collider == null || wheel.visual == null) continue;
+                wheelVisualOffsets[i] = Quaternion.Inverse(wheel.collider.transform.rotation) * wheel.visual.rotation;
             }
         }
 
