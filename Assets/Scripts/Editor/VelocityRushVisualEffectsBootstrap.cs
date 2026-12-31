@@ -433,7 +433,7 @@ namespace VelocityRush.EditorTools
                     Material material = materials[j];
                     if (material == null || material.shader == null) continue;
                     if (material.shader.name != "Standard" && material.shader.name != "Legacy Shaders/Bumped Diffuse") continue;
-                    if (material.renderQueue >= (int)RenderQueue.Transparency) continue;
+                    if (material.renderQueue >= (int)RenderQueue.Transparent) continue;
                     Color color = material.HasProperty("_BaseColor") ? material.GetColor("_BaseColor") :
                         material.HasProperty("_Color") ? material.GetColor("_Color") : Color.white;
                     Texture baseMap = material.HasProperty("_BaseMap") ? material.GetTexture("_BaseMap") :
