@@ -432,10 +432,10 @@ namespace VelocityRush.EditorTools
             // A box around a ground/road/bridge mesh is a solid volume, not a road surface. Replace
             // imported surface colliders with material-specific collision meshes and reserve boxes
             // for buildings/obstacles. Street furniture is not the asphalt surface.
-            foreach (Collider collider in root.GetComponentsInChildren<Collider>(true))
-                if (CitySurfaceUtility.IsGroundOrRoad(collider.transform, root.transform) ||
-                    IsStreetFurniture(collider.transform, root.transform))
-                    UnityEngine.Object.DestroyImmediate(collider);
+            foreach (Collider existingCollider in root.GetComponentsInChildren<Collider>(true))
+                if (CitySurfaceUtility.IsGroundOrRoad(existingCollider.transform, root.transform) ||
+                    IsStreetFurniture(existingCollider.transform, root.transform))
+                    UnityEngine.Object.DestroyImmediate(existingCollider);
 
             int trackLayer = LayerMask.NameToLayer("Track");
             if (trackLayer < 0)
@@ -450,17 +450,17 @@ namespace VelocityRush.EditorTools
                 {
                     // Never put the visual renderer's whole mixed-material mesh on Track. The
                     // factory creates one collider per submesh, with water omitted.
-                    foreach (Collider collider in filter.gameObject.GetComponents<Collider>())
-                        UnityEngine.Object.DestroyImmediate(collider);
+                    foreach (Collider surfaceCollider in filter.gameObject.GetComponents<Collider>())
+                        UnityEngine.Object.DestroyImmediate(surfaceCollider);
                     if (trackLayer >= 0 && filter.gameObject.layer == trackLayer)
                         filter.gameObject.layer = 0;
                     collisionMeshes.AddRange(CitySurfaceColliderFactory.Create(filter, root.transform, trackLayer));
                     continue;
                 }
                 if (filter.gameObject.GetComponent<Collider>() != null) continue;
-                BoxCollider collider = filter.gameObject.AddComponent<BoxCollider>();
-                collider.center = filter.sharedMesh.bounds.center;
-                collider.size = filter.sharedMesh.bounds.size;
+                BoxCollider boxCollider = filter.gameObject.AddComponent<BoxCollider>();
+                boxCollider.center = filter.sharedMesh.bounds.center;
+                boxCollider.size = filter.sharedMesh.bounds.size;
             }
         }
 
