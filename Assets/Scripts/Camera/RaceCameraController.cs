@@ -40,20 +40,42 @@ namespace VelocityRush.CameraSystem
                 SetTarget(GameManager.Instance.PlayerCar);
             if (target == null) return;
 
+            FollowTarget(false);
+            if (cachedCamera != null && car != null && car.Definition != null)
+                cachedCamera.fieldOfView = Mathf.Lerp(baseFov, maxFov, Mathf.InverseLerp(0f, car.Definition.topSpeedKph, car.CurrentSpeedKph));
+        }
+
+        private void FollowTarget(bool snap)
+        {
             Vector3 offset = mode == RaceCameraMode.Chase ? chaseOffset : cinematicOffset;
             Vector3 desiredPosition = target.TransformPoint(offset);
-            transform.position = Vector3.SmoothDamp(transform.position, desiredPosition, ref velocity, followSmoothTime);
+            if (snap)
+            {
+                transform.position = desiredPosition;
+                velocity = Vector3.zero;
+            }
+            else
+            {
+                transform.position = Vector3.SmoothDamp(transform.position, desiredPosition, ref velocity, followSmoothTime);
+            }
+
             Vector3 lookPoint = target.position + target.forward * (mode == RaceCameraMode.Chase ? 9f : 5f) + Vector3.up * 1.1f;
-            Quaternion desiredRotation = Quaternion.LookRotation(lookPoint - transform.position, Vector3.up);
-            transform.rotation = Quaternion.Slerp(transform.rotation, desiredRotation, 1f - Mathf.Exp(-rotationSharpness * Time.deltaTime));
-            if (cachedCamera != null && car != null)
-                cachedCamera.fieldOfView = Mathf.Lerp(baseFov, maxFov, Mathf.InverseLerp(0f, car.Definition.topSpeedKph, car.CurrentSpeedKph));
+            Vector3 direction = lookPoint - transform.position;
+            if (direction.sqrMagnitude < .0001f) return;
+            Quaternion desiredRotation = Quaternion.LookRotation(direction, Vector3.up);
+            transform.rotation = snap
+                ? desiredRotation
+                : Quaternion.Slerp(transform.rotation, desiredRotation, 1f - Mathf.Exp(-rotationSharpness * Time.deltaTime));
         }
 
         public void SetTarget(CarController controller)
         {
             car = controller;
             target = controller == null ? null : controller.transform;
+            velocity = Vector3.zero;
+            // Spawn happens after SnapToSurface, so the target pose is final. Snap once instead
+            // of showing the old default camera pose while SmoothDamp catches up.
+            if (target != null) FollowTarget(true);
         }
 
         public void ToggleMode()

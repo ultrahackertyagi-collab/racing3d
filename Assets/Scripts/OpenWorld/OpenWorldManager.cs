@@ -115,10 +115,46 @@ namespace VelocityRush.OpenWorld
 
         private OpenWorldDefinition FindCity(string id)
         {
-            if (cities == null) return null;
-            foreach (OpenWorldDefinition definition in cities)
+            OpenWorldDefinition definition = FindCityIn(cities, id);
+            if (definition != null) return definition;
+            // A scene saved before the first repo import can contain an empty/stale array.
+            // Resolve the same stable city id from Resources instead of failing before BuildCity.
+            return FindCityIn(Resources.LoadAll<OpenWorldDefinition>("Data/OpenWorld"), id);
+        }
+
+        private static OpenWorldDefinition FindCityIn(OpenWorldDefinition[] definitions, string id)
+        {
+            if (definitions == null || string.IsNullOrEmpty(id)) return null;
+            foreach (OpenWorldDefinition definition in definitions)
                 if (definition != null && string.Equals(definition.id, id, System.StringComparison.OrdinalIgnoreCase))
                     return definition;
+            return null;
+        }
+
+        private GameObject ResolveCityModel(OpenWorldDefinition definition)
+        {
+            if (definition == null) return null;
+            if (definition.cityModel != null) return definition.cityModel;
+
+            // An older OpenWorld scene can retain a null cityModel reference after the importer
+            // creates the prefab. Recover the actual imported asset by city id; never substitute
+            // another city or hide the missing art with a primitive floor.
+            OpenWorldDefinition resourceCity = FindCityIn(
+                Resources.LoadAll<OpenWorldDefinition>("Data/OpenWorld"), definition.id);
+            if (resourceCity != null && resourceCity.cityModel != null) return resourceCity.cityModel;
+
+            string resourcePath = GetCityModelResourcePath(definition.id);
+            return string.IsNullOrEmpty(resourcePath) ? null : Resources.Load<GameObject>(resourcePath);
+        }
+
+        private static string GetCityModelResourcePath(string cityId)
+        {
+            if (string.Equals(cityId, "manhattan", System.StringComparison.OrdinalIgnoreCase))
+                return "Models/Cities/midtown-manhattan";
+            if (string.Equals(cityId, "los-angeles", System.StringComparison.OrdinalIgnoreCase))
+                return "Models/Cities/downtown-los-angeles";
+            if (string.Equals(cityId, "miami", System.StringComparison.OrdinalIgnoreCase))
+                return "Models/Cities/brickell-miami";
             return null;
         }
 
@@ -130,7 +166,8 @@ namespace VelocityRush.OpenWorld
             cityBounds = new Bounds(Vector3.zero, Vector3.zero);
             GameObject root = new GameObject("OpenWorld_" + city.id);
             root.transform.SetParent(transform, false);
-            modelMissing = city.cityModel == null;
+            GameObject cityModel = ResolveCityModel(city);
+            modelMissing = cityModel == null;
             bool primitiveFallback = modelMissing || !useImportedCitySurfaces;
             primitiveCityFallback = primitiveFallback;
             if (modelMissing)
@@ -140,12 +177,12 @@ namespace VelocityRush.OpenWorld
                     "'; imported city visuals will not be shown.");
             else
             {
-                cityInstance = Instantiate(city.cityModel, root.transform);
+                cityInstance = Instantiate(cityModel, root.transform);
                 // Do not reset the imported root with the position/rotation Instantiate overload.
                 // The prefab and its child hierarchy already contain the authored city transform.
-                cityInstance.transform.localPosition = city.cityModel.transform.localPosition;
-                cityInstance.transform.localRotation = city.cityModel.transform.localRotation;
-                cityInstance.transform.localScale = city.cityModel.transform.localScale;
+                cityInstance.transform.localPosition = cityModel.transform.localPosition;
+                cityInstance.transform.localRotation = cityModel.transform.localRotation;
+                cityInstance.transform.localScale = cityModel.transform.localScale;
                 cityInstance.name = "RepoCityModel";
                 if (!ConfigureCityColliders(cityInstance, true))
                 {

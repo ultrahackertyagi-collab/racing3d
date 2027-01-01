@@ -31,7 +31,8 @@ namespace VelocityRush.Polish
         {
             if (player == null && GameManager.Instance != null) SetPlayer(GameManager.Instance.PlayerCar);
             if (player == null) return;
-            float speedShake = Mathf.InverseLerp(100f, player.Definition.topSpeedKph, player.CurrentSpeedKph) * maxSpeedShake;
+            float speedShake = player.Definition == null ? 0f :
+                Mathf.InverseLerp(100f, player.Definition.topSpeedKph, player.CurrentSpeedKph) * maxSpeedShake;
             float amount = speedShake + shakeAmount;
             transform.position += Random.insideUnitSphere * amount;
             shakeAmount = Mathf.MoveTowards(shakeAmount, 0f, Time.unscaledDeltaTime / shakeDecay);

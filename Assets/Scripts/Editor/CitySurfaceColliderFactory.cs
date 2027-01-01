@@ -1,6 +1,7 @@
 #if UNITY_EDITOR
 using System;
 using System.Collections.Generic;
+using Unity.Collections;
 using UnityEngine;
 using UnityEngine.Rendering;
 using VelocityRush.OpenWorld;
@@ -45,7 +46,7 @@ namespace VelocityRush.EditorTools
 
                     string materialName = material != null ? material.name : "Default";
                     // The stable hierarchy key makes the eventual .asset path repeatable when
-                    // the importer is run again. GetTriangles applies baseVertex by default.
+                    // the importer is run again. BaseVertex is applied explicitly when reading indices.
                     string collisionName = "CityCollision_" + i + "_" + filterKey + "_" + materialName;
                     Mesh collision = CreateCollisionMesh(source, i, collisionName);
                     meshes.Add(collision);
@@ -94,10 +95,29 @@ namespace VelocityRush.EditorTools
 
         private static Mesh CreateCollisionMesh(Mesh source, int submesh, string name)
         {
-            // This factory runs from the editor menu, outside the rendering loop. Unity permits
-            // mesh data access in the Editor even when a Player import marks a mesh non-readable.
-            Vector3[] sourceVertices = source.vertices;
-            int[] sourceTriangles = source.GetTriangles(submesh);
+            // glTFast can discard CPU mesh data after import. The editor-only MeshUtility
+            // snapshot bypasses that read/write check, so collision generation does not depend
+            // on a global GLTFAST_KEEP_MESH_DATA define or on Player import readability.
+            Vector3[] sourceVertices = Array.Empty<Vector3>();
+            int[] sourceTriangles = Array.Empty<int>();
+            using (Mesh.MeshDataArray dataArray = UnityEditor.MeshUtility.AcquireReadOnlyMeshData(source))
+            {
+                Mesh.MeshData data = dataArray[0];
+                var vertexData = new NativeArray<Vector3>(data.vertexCount, Allocator.Temp);
+                var indexData = new NativeArray<int>(data.GetSubMesh(submesh).indexCount, Allocator.Temp);
+                try
+                {
+                    data.GetVertices(vertexData);
+                    data.GetIndices(indexData, submesh, true);
+                    sourceVertices = vertexData.ToArray();
+                    sourceTriangles = indexData.ToArray();
+                }
+                finally
+                {
+                    vertexData.Dispose();
+                    indexData.Dispose();
+                }
+            }
             if (sourceVertices.Length == 0 || sourceTriangles.Length == 0)
                 throw new InvalidOperationException("Empty city surface mesh: " + name);
 
