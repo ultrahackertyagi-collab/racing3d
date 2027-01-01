@@ -578,7 +578,7 @@ namespace VelocityRush.EditorTools
             {
                 ModelEntry selected = FindModel(models, RequiredCityModelIds[i]);
                 if (selected == null) Debug.LogWarning("No imported full-city model '" + RequiredCityModelIds[i] + "' for " + names[i] +
-                    ". No other city or primitive was substituted; its definition will show a missing-model warning.");
+                    ". No other city or primitive was substituted; Play Mode will stop with a missing-model error.");
 
                 string path = OpenWorldData + "/OpenWorld_" + ids[i] + ".asset";
                 OpenWorldDefinition definition = AssetDatabase.LoadAssetAtPath<OpenWorldDefinition>(path);
