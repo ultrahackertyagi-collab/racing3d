@@ -35,7 +35,7 @@ For the repo-model car/city importer and the new Free Drive, Mission and Open Wo
 | `LevelSelect` | Ten Campaign buttons driven by `CampaignLevelDefinition` assets. |
 | `DesertCircuit`, `CityCircuit`, `CoastCircuit`, `MountainSprint`, `HarborRun` | Five lightweight campaign-ready circuit scenes with spawn grid, checkpoints, AI route, HUD and mobile controls. |
 | `EndlessRun` | Pooled modular segment generator with turns/hills/jumps, coins, nitro, repair power-ups and obstacles. |
-| `OpenWorld` | Single-city Free Drive / Mission / Open World Race prototype. Actual repo models require the importer in [REPO_MODEL_GAME.md](REPO_MODEL_GAME.md); missing models show a warning. |
+| `OpenWorld` | Single-city Free Drive / Mission / Open World Race prototype. Actual repo models require the importer in [REPO_MODEL_GAME.md](REPO_MODEL_GAME.md); missing models stop Open World startup with an error. |
 
 For normal play start in `MainMenu`. `RuntimeBootstrap` creates the persistent services when a race scene is opened directly for construction; it uses fallback race settings because no menu session was selected.
 

@@ -18,7 +18,7 @@ namespace VelocityRush.OpenWorld
         [SerializeField] private OpenWorldDefinition[] cities;
         [SerializeField] private Material roadMaterial;
         [SerializeField] private Material groundMaterial;
-        [Tooltip("Create visible gameplay road strips when using the primitive/missing-model fallback.")]
+        [Tooltip("Create visible gameplay road strips when explicitly using the primitive gameplay surface.")]
         [SerializeField] private bool createGameplayRoad = true;
         [Tooltip("Use imported asphalt/road/bridge meshes as the drivable surface. Disable to use the primitive gameplay floor and roads instead.")]
         [SerializeField] private bool useImportedCitySurfaces = true;
@@ -168,12 +168,21 @@ namespace VelocityRush.OpenWorld
             root.transform.SetParent(transform, false);
             GameObject cityModel = ResolveCityModel(city);
             modelMissing = cityModel == null;
-            bool primitiveFallback = modelMissing || !useImportedCitySurfaces;
-            primitiveCityFallback = primitiveFallback;
             if (modelMissing)
-                Debug.LogWarning("Velocity Rush city model is missing for '" + city.id + "'. The gameplay road is a visible fallback, not repo art.");
-            else if (primitiveFallback)
-                Debug.LogWarning("Velocity Rush is using the primitive gameplay surface for '" + city.id +
+            {
+                // Never make a missing import look like a successful city by drawing the old
+                // primitive floor/roads underneath an empty scene. The importer must produce
+                // this city's own prefab; another city is never a valid substitute either.
+                Debug.LogError("Velocity Rush city model is missing for '" + city.id +
+                    "'. Run Velocity Rush > Import Repo Models & Create Game in Edit Mode and resolve the import error. " +
+                    "No primitive floor or other-city fallback was created.");
+                yield break;
+            }
+
+            bool primitiveFallback = !useImportedCitySurfaces;
+            primitiveCityFallback = primitiveFallback;
+            if (primitiveFallback)
+                Debug.LogWarning("Velocity Rush is using the explicitly selected primitive gameplay surface for '" + city.id +
                     "'; imported city visuals will not be shown.");
             else
             {
@@ -194,8 +203,8 @@ namespace VelocityRush.OpenWorld
                 }
             }
 
-            // Imported meshes contain the city's authored road/terrain heights. Only the explicit
-            // missing-model/primitive fallback creates the old flat gameplay floor and road strips.
+            // Imported meshes contain the city's authored road/terrain heights. Only the explicitly
+            // selected primitive gameplay surface creates the old flat floor and road strips.
             if (primitiveFallback)
             {
                 CreateGameplayGround(root.transform);
