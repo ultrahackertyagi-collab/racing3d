@@ -47,6 +47,7 @@ namespace VelocityRush.OpenWorld
                 yield break;
             }
 
+            ValidateImportedCityVisuals(Manager);
             ValidateRoutes(Manager, trackLayer);
             yield return new WaitForSeconds(1f);
             CarController[] spawnedCars = UnityEngine.Object.FindObjectsOfType<CarController>();
@@ -58,6 +59,37 @@ namespace VelocityRush.OpenWorld
             Debug.Log(failures == 0
                 ? "VELOCITY RUSH OPEN WORLD VALIDATION PASSED for " + Manager.name
                 : "VELOCITY RUSH OPEN WORLD VALIDATION FAILED: " + failures + " check(s).");
+        }
+
+        private void ValidateImportedCityVisuals(OpenWorldManager manager)
+        {
+            FieldInfo instanceField = typeof(OpenWorldManager).GetField("cityInstance",
+                BindingFlags.Instance | BindingFlags.NonPublic);
+            FieldInfo fallbackField = typeof(OpenWorldManager).GetField("primitiveCityFallback",
+                BindingFlags.Instance | BindingFlags.NonPublic);
+            GameObject cityInstance = instanceField == null ? null : instanceField.GetValue(manager) as GameObject;
+            bool primitiveFallback = fallbackField != null &&
+                fallbackField.GetValue(manager) is bool fallback && fallback;
+            if (primitiveFallback || cityInstance == null)
+            {
+                Fail("Imported city art was not instantiated; primitive/stale visuals cannot pass validation.");
+                return;
+            }
+
+            Transform visualRoot = cityInstance.transform.Find("RepoCityVisual");
+            if (visualRoot == null)
+            {
+                Fail("Imported city instance is missing its RepoCityVisual hierarchy.");
+                return;
+            }
+            int enabledRenderers = 0;
+            foreach (Renderer renderer in visualRoot.GetComponentsInChildren<Renderer>(true))
+                if (renderer.enabled && renderer.gameObject.activeInHierarchy) enabledRenderers++;
+            if (enabledRenderers == 0)
+                Fail("Imported city hierarchy has no enabled visible renderers.");
+            else
+                Debug.Log("VELOCITY RUSH city visuals: " + enabledRenderers +
+                    " enabled renderer(s) under RepoCityVisual.");
         }
 
         private void ValidateRoutes(OpenWorldManager manager, int trackLayer)
