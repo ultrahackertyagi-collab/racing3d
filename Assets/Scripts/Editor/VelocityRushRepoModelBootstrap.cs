@@ -28,6 +28,8 @@ namespace VelocityRush.EditorTools
         private const float CityWorldSize = 360f;
         private const float WheelSuspensionDistance = .18f;
         private const float MinimumChassisClearance = .12f;
+        private static readonly string[] RequiredCityModelIds =
+            { "midtown-manhattan", "downtown-los-angeles", "brickell-miami" };
 
         private sealed class ModelEntry
         {
@@ -58,7 +60,7 @@ namespace VelocityRush.EditorTools
             EnsureFolder(CityOutput);
             EnsureFolder(OpenWorldData);
 
-            ImportAllSupportedModels();
+            ImportRequiredSourceModels();
             List<ModelEntry> cars = ImportCarModels();
             List<ModelEntry> cities = ImportCityModels();
             UpdateCarDefinitions(cars);
@@ -99,13 +101,24 @@ namespace VelocityRush.EditorTools
             return false;
         }
 
-        private static void ImportAllSupportedModels()
+        private static void ImportRequiredSourceModels()
         {
             if (!Directory.Exists(ThirdPartyRoot)) return;
+            string carRoot = ToAssetPath(CarSource) + "/";
+            string cityRoot = ToAssetPath(CitySource) + "/";
             string[] files = Directory.GetFiles(ThirdPartyRoot, "*.*", SearchOption.AllDirectories);
             Array.Sort(files, StringComparer.OrdinalIgnoreCase);
             foreach (string file in files)
             {
+                string assetPath = ToAssetPath(file);
+                bool isCarSource = assetPath.StartsWith(carRoot, StringComparison.OrdinalIgnoreCase);
+                bool isRequiredCitySource = assetPath.StartsWith(cityRoot, StringComparison.OrdinalIgnoreCase) &&
+                    IsRequiredCityModel(file);
+                // The repository also contains mining, parts and deferred character assets that
+                // this game does not consume. Importing those unrelated payloads can fail the
+                // editor import and consume substantial memory before the required cities load.
+                if (!isCarSource && !isRequiredCitySource) continue;
+
                 string extension = Path.GetExtension(file).ToLowerInvariant();
                 bool supported = (extension == ".glb" && IsBinaryGlb(file)) || (extension == ".fbx" && IsBinaryFbx(file));
                 if (!supported)
@@ -114,15 +127,23 @@ namespace VelocityRush.EditorTools
                         Debug.LogWarning("Skipped non-binary or invalid model: " + file);
                     continue;
                 }
-                string assetPath = ToAssetPath(file);
                 AssetDatabase.ImportAsset(assetPath, ImportAssetOptions.ForceSynchronousImport);
             }
         }
 
-        private static List<ModelEntry> ImportCarModels() => ImportModels(CarSource, CarOutput, true);
-        private static List<ModelEntry> ImportCityModels() => ImportModels(CitySource, CityOutput, false);
+        private static bool IsRequiredCityModel(string path)
+        {
+            string id = Path.GetFileNameWithoutExtension(path);
+            return Array.Exists(RequiredCityModelIds,
+                candidate => string.Equals(candidate, id, StringComparison.OrdinalIgnoreCase));
+        }
 
-        private static List<ModelEntry> ImportModels(string sourceFolder, string outputFolder, bool car)
+        private static List<ModelEntry> ImportCarModels() => ImportModels(CarSource, CarOutput, true);
+        private static List<ModelEntry> ImportCityModels() =>
+            ImportModels(CitySource, CityOutput, false, RequiredCityModelIds);
+
+        private static List<ModelEntry> ImportModels(string sourceFolder, string outputFolder, bool car,
+            string[] onlyIds = null)
         {
             List<ModelEntry> result = new List<ModelEntry>();
             if (!Directory.Exists(sourceFolder)) return result;
@@ -130,6 +151,9 @@ namespace VelocityRush.EditorTools
             Array.Sort(files, StringComparer.OrdinalIgnoreCase);
             foreach (string file in files)
             {
+                string id = Path.GetFileNameWithoutExtension(file);
+                if (onlyIds != null && !Array.Exists(onlyIds,
+                    candidate => string.Equals(candidate, id, StringComparison.OrdinalIgnoreCase))) continue;
                 if (!IsBinaryGlb(file))
                 {
                     Debug.LogWarning("Skipped non-binary or invalid model: " + file);
@@ -143,7 +167,6 @@ namespace VelocityRush.EditorTools
                     Debug.LogWarning("Unity did not import a GameObject from " + assetPath);
                     continue;
                 }
-                string id = Path.GetFileNameWithoutExtension(file);
                 string prefabPath = outputFolder + "/" + SafeName(id) + ".prefab";
                 GameObject prefab = car ? CreateCarPrefab(source, id, prefabPath) : CreateCityPrefab(source, id, prefabPath);
                 if (prefab != null) result.Add(new ModelEntry(id, prefab));
@@ -294,6 +317,9 @@ namespace VelocityRush.EditorTools
 
         private static GameObject CreateCityPrefab(GameObject source, string id, string prefabPath)
         {
+            // A failed refresh must not leave an older prefab for the runtime Resources fallback
+            // to load as if the new import had succeeded.
+            RemoveGeneratedCityPrefab(prefabPath);
             GameObject root = new GameObject("City_" + id);
             GameObject visual = UnityEngine.Object.Instantiate(source);
             visual.name = "RepoCityVisual";
@@ -339,22 +365,35 @@ namespace VelocityRush.EditorTools
                     if (mesh != null && !AssetDatabase.Contains(mesh)) UnityEngine.Object.DestroyImmediate(mesh);
                 Debug.LogError("Velocity Rush could not create city prefab '" + id + "': " + exception.Message);
                 UnityEngine.Object.DestroyImmediate(root);
+                RemoveGeneratedCityPrefab(prefabPath);
                 return null;
             }
             UnityEngine.Object.DestroyImmediate(root);
             return prefab;
         }
 
+        private static void RemoveGeneratedCityPrefab(string prefabPath)
+        {
+            if (!File.Exists(prefabPath)) return;
+            if (!AssetDatabase.DeleteAsset(prefabPath))
+                throw new InvalidOperationException("Could not remove stale generated city prefab: " + prefabPath);
+        }
+
         private static void SaveCollisionMeshes(string id, List<Mesh> collisionMeshes)
         {
             string folder = CityCollisionOutput + "/" + SafeName(id);
             EnsureFolder(folder);
+            HashSet<string> paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (Mesh mesh in collisionMeshes)
             {
                 if (mesh == null) continue;
                 string path = folder + "/" + SafeName(mesh.name) + ".asset";
-                // CreateAsset overwrites the prior generated mesh at the same stable path.
-                // The MeshCollider already references this object, now persisted as an asset.
+                if (!paths.Add(path))
+                    throw new InvalidOperationException("Duplicate city collision mesh path: " + path);
+                // The old city prefab was removed before regeneration. Remove its generated
+                // mesh asset too, so the new MeshCollider cannot retain a stale object reference.
+                if (File.Exists(path) && !AssetDatabase.DeleteAsset(path))
+                    throw new InvalidOperationException("Could not replace city collision mesh: " + path);
                 AssetDatabase.CreateAsset(mesh, path);
                 if (AssetDatabase.GetAssetPath(mesh) != path)
                     throw new InvalidOperationException("Could not persist city collision mesh: " + path);
@@ -534,12 +573,11 @@ namespace VelocityRush.EditorTools
         {
             string[] ids = { "manhattan", "los-angeles", "miami" };
             string[] names = { "Manhattan", "Los Angeles", "Miami" };
-            string[] preferredModels = { "midtown-manhattan", "downtown-los-angeles", "brickell-miami" };
             OpenWorldDefinition[] result = new OpenWorldDefinition[ids.Length];
             for (int i = 0; i < ids.Length; i++)
             {
-                ModelEntry selected = FindModel(models, preferredModels[i]);
-                if (selected == null) Debug.LogWarning("No imported full-city model '" + preferredModels[i] + "' for " + names[i] +
+                ModelEntry selected = FindModel(models, RequiredCityModelIds[i]);
+                if (selected == null) Debug.LogWarning("No imported full-city model '" + RequiredCityModelIds[i] + "' for " + names[i] +
                     ". No other city or primitive was substituted; its definition will show a missing-model warning.");
 
                 string path = OpenWorldData + "/OpenWorld_" + ids[i] + ".asset";
