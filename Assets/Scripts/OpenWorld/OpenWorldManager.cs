@@ -134,17 +134,27 @@ namespace VelocityRush.OpenWorld
         private GameObject ResolveCityModel(OpenWorldDefinition definition)
         {
             if (definition == null) return null;
-            if (definition.cityModel != null) return definition.cityModel;
-
-            // An older OpenWorld scene can retain a null cityModel reference after the importer
-            // creates the prefab. Recover the actual imported asset by city id; never substitute
-            // another city or hide the missing art with a primitive floor.
-            OpenWorldDefinition resourceCity = FindCityIn(
-                Resources.LoadAll<OpenWorldDefinition>("Data/OpenWorld"), definition.id);
-            if (resourceCity != null && resourceCity.cityModel != null) return resourceCity.cityModel;
-
             string resourcePath = GetCityModelResourcePath(definition.id);
-            return string.IsNullOrEmpty(resourcePath) ? null : Resources.Load<GameObject>(resourcePath);
+            if (string.IsNullOrEmpty(resourcePath))
+            {
+                Debug.LogError("Velocity Rush has no required repo-model mapping for city '" + definition.id + "'.");
+                return null;
+            }
+
+            // Always resolve the importer's canonical prefab. A serialized cityModel can be a
+            // stale primitive prototype or another city's asset after an older scene is reused;
+            // trusting it would let physics validation pass while the old visuals remain visible.
+            GameObject requiredModel = Resources.Load<GameObject>(resourcePath);
+            if (requiredModel == null)
+            {
+                Debug.LogError("Velocity Rush could not load the required repo city prefab at Resources/" +
+                    resourcePath + " for '" + definition.id + "'. Run the repo-model importer in Edit Mode.");
+                return null;
+            }
+            if (definition.cityModel != null && definition.cityModel != requiredModel)
+                Debug.LogWarning("Velocity Rush replaced the stale serialized city reference for '" + definition.id +
+                    "' with the required repo prefab " + resourcePath + ".");
+            return requiredModel;
         }
 
         private static string GetCityModelResourcePath(string cityId)
@@ -193,6 +203,12 @@ namespace VelocityRush.OpenWorld
                 cityInstance.transform.localRotation = cityModel.transform.localRotation;
                 cityInstance.transform.localScale = cityModel.transform.localScale;
                 cityInstance.name = "RepoCityModel";
+                if (cityInstance.transform.Find("RepoCityVisual") == null)
+                {
+                    Debug.LogError("Velocity Rush city prefab for '" + city.id +
+                        "' does not contain the importer's RepoCityVisual hierarchy. Regenerate it; no stale art was accepted.");
+                    yield break;
+                }
                 if (!ConfigureCityColliders(cityInstance, true))
                 {
                     // Do not put a flat gameplay floor underneath imported art. That looks like
